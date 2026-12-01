@@ -21,11 +21,6 @@ inline private[made] def singleValueOf[T <: scala.Singleton]: T = ${ singleValue
     case tp => report.errorAndAbort(s"Unsupported singleton type: ${tp.show}")
   term.asExprOf[T]
 
-extension (comp: Expr.type)
-  private[made] def ofOption[A: Type](opt: Option[Expr[A]])(using Quotes): Expr[Option[A]] = opt match
-    case Some(expr) => '{ Some($expr) }
-    case None => '{ None }
-
 private[made] def stringToType(str: String)(using quotes: Quotes): Type[? <: String] =
   import quotes.reflect.*
   ConstantType(StringConstant(str)).asType.asInstanceOf[Type[? <: String]]
@@ -226,17 +221,5 @@ private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Optio
 
 private[made] given (quotes: Quotes) => Ordering[quotes.reflect.Position] =
   Ordering.by(pos => (pos.sourceFile.path, pos.start, pos.end))
-
-extension (companion: Expr.type)
-  // todo: remove when fixed on commons
-  private[made] def ofRefinedTupleFixed(exprs: List[Expr[?]])(using Quotes): Expr[Tuple] =
-    import quotes.reflect.*
-    exprs match
-      case Nil => '{ EmptyTuple: EmptyTuple }
-      case _ =>
-        val tpe = exprs.foldRight(TypeRepr.of[EmptyTuple]): (e, acc) =>
-          TypeRepr.of[*:].appliedTo(List(e.asTerm.tpe.widenTermRefByName, acc))
-        tpe.asType match
-          case '[type t <: Tuple; t] => '{ Tuple.fromArray(Array(${ Varargs[Any](exprs) }*)).asInstanceOf[t] }
 
 // $COVERAGE-ON$
