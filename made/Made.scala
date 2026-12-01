@@ -394,16 +394,19 @@ object Made:
         }
 
     /** The empty value of `E` from its `SingletonBranch`: an `F[A]` with an instance, or a `Maybe` (`A | Null`). */
-    def emptyOf[E: Type]: Option[Expr[E]] =
+    def emptyOf[E: Type]: Expr[E] =
+      def missing =
+        report.error(s"optionalParam should be used only for types with a SingletonBranch defined")
+        '{ ??? }
       // With explicit nulls `Null <:< E` holds when `E` admits `null`, in any position of a union; `Any` does too.
-      if TypeRepr.of[Null] <:< TypeRepr.of[E] && !(TypeRepr.of[Any] <:< TypeRepr.of[E]) then Some('{ null.asInstanceOf[E] })
+      if TypeRepr.of[Null] <:< TypeRepr.of[E] && !(TypeRepr.of[Any] <:< TypeRepr.of[E]) then '{ null.asInstanceOf[E] }
       else
         TypeRepr.of[E].dealias match
           case AppliedType(constructor, List(argument)) =>
             (constructor.asType, argument.asType).runtimeChecked match
               case ('[type f[_]; f], '[a]) =>
-                Expr.summon[SingletonBranch[f]].map(branch => '{ $branch.empty[a] }.asExprOf[E])
-          case _ => None
+                Expr.summon[SingletonBranch[f]].fold(missing)(branch => '{ $branch.empty[a] }.asExprOf[E])
+          case _ => missing
 
     def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
       def fromWhenAbsent = symbol
@@ -414,12 +417,7 @@ object Made:
             report.error(s"whenAbsent should have value with type ${Type.show[e]}")
             '{ ??? }
 
-      def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam]) {
-        emptyOf[E].getOrElse {
-          report.error(s"optionalParam should be used only for types with a SingletonBranch defined")
-          '{ ??? }
-        }
-      }
+      def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam])(emptyOf[E])
       def fromDefaultValue =
         tCompanion.methodMembers.collectFirst:
           case m if m.name.startsWith("$lessinit$greater$default$" + (index + 1)) =>

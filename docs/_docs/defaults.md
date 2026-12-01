@@ -106,9 +106,9 @@ assert(elem.default == 8080)
 priority level 2 - below `@whenAbsent` but above constructor defaults.
 
 `SingletonBranch` is the extension point. `commons` ships instances for `Option[A]` (empty is `None`) and `A | Null`
-(empty is `null`). `A | Null` needs `-Yexplicit-nulls`: without it the compiler reads `String | Null` as `String`.
+(empty is `null`). Use `-Yexplicit-nulls`: without it every reference type admits `null`, so `@optionalParam` would default any such field to `null`.
 
-```scala sc:nocompile
+```scala
 import halotukozak.made.*
 import halotukozak.made.annotation.*
 
