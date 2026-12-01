@@ -1,5 +1,6 @@
 package halotukozak.made
 
+import halotukozak.commons.SingletonBranch
 import halotukozak.made.annotation.*
 class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
   test("case class with defaults") {
@@ -190,12 +191,31 @@ class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
     assert(b.default == "annotated")
   }
 
-  test("@optionalParam with custom Default") {
-    given Default[CustomOpt[String]] = () => CustomOpt("none")
+  test("@optionalParam: Null may come first in the union") {
+    val m = Made.derived[NullFirst]
+    val x *: EmptyTuple = m.elems
+    assertEquals(x.default, null)
+  }
+
+  test("@optionalParam is not accepted for Any") {
+    assert(compileErrors("Made.derived[AnyOptional]").contains("SingletonBranch"))
+  }
+
+  test("@optionalParam with a custom SingletonBranch") {
+    given SingletonBranch[Slot]:
+      type Failed[T] = Slot.Empty.type
+      type Wrapped[T] = Slot.Full[T]
+      def wrap[T](a: T): Slot.Full[T] = Slot.Full(a)
+      def empty[T]: Slot.Empty.type = Slot.Empty
+      def unwrap[A](elem: Slot[A]): A = elem match
+        case Slot.Full(value) => value
+        case Slot.Empty => throw java.util.NoSuchElementException("unwrap on Empty")
+      def isFailed[A](elem: Slot[A]): Boolean = elem == Slot.Empty
+      def error[A](elem: Slot[A]): Null = null
 
     val m = Made.derived[WithCustomOptional]
     val x *: EmptyTuple = m.elems
-    assertEquals(x.default, CustomOpt("none"))
+    assertEquals(x.default, Slot.Empty)
   }
 
   test("mutable default is fresh on every access, not shared") {
@@ -232,8 +252,11 @@ case class OptionalParamPriority(
   @optionalParam b: Option[Int] = Some(1),
 )
 
-case class CustomOpt[A](value: A)
-case class WithCustomOptional(@optionalParam x: CustomOpt[String])
+enum Slot[+A]:
+  case Empty extends Slot[Nothing]
+  case Full(value: A)
+
+case class WithCustomOptional(@optionalParam x: Slot[String])
 
 object RecWithDefault:
   case class Node(value: Int, @whenAbsent(None) next: Option[Node])
@@ -244,3 +267,6 @@ case class WithMutableDefault(functions: scala.collection.mutable.Set[String] = 
 case class GenericWithDefault[T](a: T, label: String = "default")
 case class GenericPair[T](a: T, b: Option[T] = None)
 case class GenericWhenAbsent[T](a: T, @whenAbsent("annotated") b: String = "default")
+
+case class NullFirst(@optionalParam x: Null | String)
+case class AnyOptional(@optionalParam x: Any)

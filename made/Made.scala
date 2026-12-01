@@ -168,7 +168,7 @@ sealed trait MadeFieldElem extends MadeElem:
    * Resolves a default value for this field using the following priority chain (first match wins):
    *
    *  1. `@whenAbsent(value)` - explicit default from annotation (highest priority)
-   *  2. `@optionalParam` - uses `Default[T]` for option-like types
+   *  2. `@optionalParam` - uses `SingletonBranch` for option-like types
    *  3. Constructor default - the Scala-level default parameter value
    *  4. `NotExists` - no default available
    *
@@ -393,6 +393,21 @@ object Made:
           ]
         }
 
+    /** The empty value of `E` from its `SingletonBranch`: an `F[A]` with an instance, or a `Maybe` (`A | Null`). */
+    def emptyOf[E: Type]: Expr[E] =
+      def missing =
+        report.error(s"optionalParam should be used only for types with a SingletonBranch defined")
+        '{ ??? }
+      // With explicit nulls `Null <:< E` holds when `E` admits `null`, in any position of a union; `Any` does too.
+      if TypeRepr.of[Null] <:< TypeRepr.of[E] && !(TypeRepr.of[Any] <:< TypeRepr.of[E]) then '{ null.asInstanceOf[E] }
+      else
+        TypeRepr.of[E].dealias match
+          case AppliedType(constructor, List(argument)) =>
+            (constructor.asType, argument.asType).runtimeChecked match
+              case ('[type f[_]; f], '[a]) =>
+                Expr.summon[SingletonBranch[f]].fold(missing)(branch => '{ $branch.empty[a] }.asExprOf[E])
+          case _ => missing
+
     def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
@@ -402,13 +417,7 @@ object Made:
             report.error(s"whenAbsent should have value with type ${Type.show[e]}")
             '{ ??? }
 
-      def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam]) {
-        Expr.summon[Default[E]] match
-          case Some(impl) => '{ $impl() }
-          case None =>
-            report.error(s"optionalParam should be used only for types with Default defined")
-            '{ ??? }
-      }
+      def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam])(emptyOf[E])
       def fromDefaultValue =
         tCompanion.methodMembers.collectFirst:
           case m if m.name.startsWith("$lessinit$greater$default$" + (index + 1)) =>
