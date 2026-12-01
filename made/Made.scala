@@ -396,8 +396,7 @@ object Made:
     /** The empty value of `E` from its `SingletonBranch`: an `F[A]` with an instance, or a `Maybe` (`A | Null`). */
     def emptyOf[E: Type]: Option[Expr[E]] =
       // With explicit nulls `Null <:< E` holds when `E` admits `null`, in any position of a union; `Any` does too.
-      if TypeRepr.of[Null] <:< TypeRepr.of[E] && !(TypeRepr.of[Any] <:< TypeRepr.of[E]) then
-        Expr.summon[SingletonBranch[Maybe]].map(branch => '{ $branch.empty[E].asInstanceOf[E] })
+      if TypeRepr.of[Null] <:< TypeRepr.of[E] && !(TypeRepr.of[Any] <:< TypeRepr.of[E]) then Some('{ null.asInstanceOf[E] })
       else
         TypeRepr.of[E].dealias match
           case AppliedType(constructor, List(argument)) =>
