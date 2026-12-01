@@ -1,13 +1,13 @@
 package halotukozak.made.annotation
 
 /**
- * Marks a field to use `Default[T].apply()` as its default value.
+ * Marks a field to use `SingletonBranch[F].empty` as its default value, where the field's type is `F[A]`.
  *
- * Requires a `Default` instance for the field's type to be in implicit
+ * Requires a `SingletonBranch` instance for the field's type to be in implicit
  * scope. In the default resolution priority chain:
  * `@whenAbsent` > `@optionalParam` > constructor default.
  *
- * @see [[halotukozak.made.Default]]
+ * @see [[halotukozak.commons.SingletonBranch]]
  * @see [[whenAbsent]]
  * @see [[MetaAnnotation]]
  */

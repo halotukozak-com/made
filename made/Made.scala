@@ -168,7 +168,7 @@ sealed trait MadeFieldElem extends MadeElem:
    * Resolves a default value for this field using the following priority chain (first match wins):
    *
    *  1. `@whenAbsent(value)` - explicit default from annotation (highest priority)
-   *  2. `@optionalParam` - uses `Default[T]` for option-like types
+   *  2. `@optionalParam` - uses `SingletonBranch` for option-like types
    *  3. Constructor default - the Scala-level default parameter value
    *  4. `NotExists` - no default available
    *
@@ -403,11 +403,25 @@ object Made:
             '{ ??? }
 
       def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam]) {
-        Expr.summon[Default[E]] match
-          case Some(impl) => '{ $impl() }
-          case None =>
-            report.error(s"optionalParam should be used only for types with Default defined")
-            '{ ??? }
+        // Any type with a `SingletonBranch` has an empty value: `Option[A]`, or `A | Null` (a `Maybe[A]`).
+        val empty = TypeRepr.of[E].dealias match
+          case OrType(_, right) if right =:= TypeRepr.of[Null] =>
+            Expr.summon[SingletonBranch[Maybe]].map(branch => '{ $branch.empty[Any] })
+          case _ =>
+            TypeRepr.of[E].dealias match
+              case AppliedType(constructor, List(argument)) =>
+                // `SingletonBranch[constructor]` cannot be written as a type here, so it is applied by hand.
+                val branchType =
+                  Symbol.requiredClass("halotukozak.commons.SingletonBranch").typeRef.appliedTo(constructor)
+                Implicits.search(branchType) match
+                  case success: ImplicitSearchSuccess =>
+                    Some(TypeApply(Select.unique(success.tree, "empty"), List(Inferred(argument))).asExpr)
+                  case _ => None
+              case _ => None
+        empty.map(_.asExprOf[E]).getOrElse {
+          report.error(s"optionalParam should be used only for types with a SingletonBranch defined:")
+          '{ ??? }
+        }
       }
       def fromDefaultValue =
         tCompanion.methodMembers.collectFirst:

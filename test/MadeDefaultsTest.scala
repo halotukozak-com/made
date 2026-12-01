@@ -1,5 +1,6 @@
 package halotukozak.made
 
+import halotukozak.commons.SingletonBranch
 import halotukozak.made.annotation.*
 class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
   test("case class with defaults") {
@@ -190,8 +191,15 @@ class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
     assert(b.default == "annotated")
   }
 
-  test("@optionalParam with custom Default") {
-    given Default[CustomOpt[String]] = () => CustomOpt("none")
+  test("@optionalParam with a custom SingletonBranch") {
+    given SingletonBranch[CustomOpt]:
+      type Failed[T] = CustomOpt[T]
+      type Wrapped[T] = CustomOpt[T]
+      def wrap[T](a: T): CustomOpt[T] = CustomOpt(a)
+      def empty[T]: CustomOpt[T] = CustomOpt("none".asInstanceOf[T])
+      def unwrap[A](elem: CustomOpt[A]): A = elem.value
+      def isFailed[A](elem: CustomOpt[A]): Boolean = elem.value == "none"
+      def error[A](elem: CustomOpt[A]): Null = null
 
     val m = Made.derived[WithCustomOptional]
     val x *: EmptyTuple = m.elems

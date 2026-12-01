@@ -24,13 +24,13 @@ This guide assumes you have read the [type class derivation guide](deriving-show
 M&DE resolves default values using the following priority chain (first match wins):
 
 1. `@whenAbsent(value)` - explicit annotation default (highest priority)
-2. `@optionalParam` - uses the `Default[T]` type class to produce an empty value
+2. `@optionalParam` - uses the `SingletonBranch` type class to produce an empty value
 3. Constructor default - Scala's standard default parameter value
 4. `NotExists` - no default available
 
 The following type demonstrates all four levels in a single definition. The `host` field has no default. The `port`
 field has both `@whenAbsent(8080)` and a constructor default of `0` - the annotation wins. The `timeout` field uses
-`@optionalParam`, which summons `Default[Option[Int]]` to produce `None`. The `retries` field uses a plain constructor
+`@optionalParam`, which summons `SingletonBranch[Option]` to produce `None`. The `retries` field uses a plain constructor
 default.
 
 ```scala
@@ -99,15 +99,14 @@ val elem *: EmptyTuple = mirror.elems
 assert(elem.default == 8080)
 ```
 
-## @optionalParam and Default
+## @optionalParam and SingletonBranch
 
-`@optionalParam` marks a field as optional. When M&DE encounters this annotation, it summons `Default[T]` at compile
-time to produce the empty value for that field's type. This sits at priority level 2 - below `@whenAbsent` but above
-constructor defaults.
+`@optionalParam` marks a field as optional. When M&DE encounters this annotation, it summons `SingletonBranch[F]` from
+`halotukozak.commons` at compile time, where the field's type is `F[A]`, and uses its `empty` value. This sits at
+priority level 2 - below `@whenAbsent` but above constructor defaults.
 
-The `Default[O]` type class is the extension point. It extends `() => O`, so calling a `Default` instance produces the
-empty value. M&DE ships two built-in instances: `Default[Option[A]]` returns `None`, and `Default[A | Null]` returns
-`null`.
+`SingletonBranch` is the extension point. `commons` ships instances for `Option[A]` (empty is `None`) and `A | Null`
+(empty is `null`).
 
 ```scala
 import halotukozak.made.*
@@ -126,16 +125,24 @@ assert(query.default == NotExists)
 The `query` field has type `Option[String]` but no `@optionalParam` annotation and no constructor default, so its
 `default` is `NotExists` (meaning "no default available", not the `Option[String]` value `None`).
 
-To support your own optional types, provide a `Default` instance. The following example defines a `Fallback[A]` wrapper
-and a `Default` instance for `Fallback[String]`, then uses `@optionalParam` on a field of that type.
+To support your own optional types, provide a `SingletonBranch` instance. The following example defines a
+`Fallback[A]` wrapper and an instance for it, then uses `@optionalParam` on a field of that type.
 
 ```scala
+import halotukozak.commons.SingletonBranch
 import halotukozak.made.*
 import halotukozak.made.annotation.*
 
 case class Fallback[A](value: A)
 
-given Default[Fallback[String]] = () => Fallback("N/A")
+given SingletonBranch[Fallback]:
+  type Failed[T] = Fallback[T]
+  type Wrapped[T] = Fallback[T]
+  def wrap[T](a: T): Fallback[T] = Fallback(a)
+  def empty[T]: Fallback[T] = Fallback("N/A".asInstanceOf[T])
+  def unwrap[A](elem: Fallback[A]): A = elem.value
+  def isFailed[A](elem: Fallback[A]): Boolean = elem.value == "N/A"
+  def error[A](elem: Fallback[A]): Null = null
 
 case class Settings(@optionalParam label: Fallback[String])
 
