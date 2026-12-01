@@ -5,7 +5,6 @@ import halotukozak.made.annotation.*
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.deriving.Mirror
 import scala.quoted.*
-import scala.util.NotGiven
 import halotukozak.*
 import halotukozak.commons.*
 
@@ -394,6 +393,20 @@ object Made:
           ]
         }
 
+    /** The empty value of `E` from its `SingletonBranch`: an `F[A]` with an instance, or a `Maybe` (`A | Null`). */
+    def emptyOf[E: Type]: Option[Expr[E]] =
+      // With explicit nulls `Null <:< E` holds when `E` admits `null`, in any position of a union; `Any` does too.
+      if TypeRepr.of[Null] <:< TypeRepr.of[E] && !(TypeRepr.of[Any] <:< TypeRepr.of[E]) then
+        Expr.summon[SingletonBranch[Maybe]].map(branch => '{ $branch.empty[E].asInstanceOf[E] })
+      else
+        TypeRepr.of[E].dealias match
+          case AppliedType(constructor, List(argument)) =>
+            constructor.asType match
+              case '[type f[_]; f] =>
+                argument.asType match
+                  case '[a] => Expr.summon[SingletonBranch[f]].map(branch => '{ $branch.empty[a] }.asExprOf[E])
+          case _ => None
+
     def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
@@ -404,7 +417,7 @@ object Made:
             '{ ??? }
 
       def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam]) {
-        Expr.summon[EmptyOf[E]].map(empty => '{ $empty() }).getOrElse {
+        emptyOf[E].getOrElse {
           report.error(s"optionalParam should be used only for types with a SingletonBranch defined")
           '{ ??? }
         }
@@ -857,14 +870,3 @@ private final class MadeTransparentImpl[T, U, E <: MadeElem.Of[U] *: EmptyTuple,
   type Companion = C
   def unwrap(value: T): U = unwrapFn(value)
   def wrap(value: U): T = wrapFn(value)
-
-/** The empty value of `E`, found from a `SingletonBranch`: what `@optionalParam` defaults to. */
-private trait EmptyOf[E]:
-  def apply(): E
-
-private object EmptyOf:
-  /** `F[A]` with an instance, such as `Option[A]`. */
-  given [F[_], A] => (branch: SingletonBranch[F]) => EmptyOf[F[A]] = () => branch.empty[A]
-
-  /** `E` that admits `null` (with explicit nulls, `Null <:< E`), but not `Any`: a `Maybe`. */
-  given [E] => (Null <:< E, NotGiven[Any <:< E]) => EmptyOf[E] = () => null.asInstanceOf[E]
