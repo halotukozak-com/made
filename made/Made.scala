@@ -400,10 +400,9 @@ object Made:
       else
         TypeRepr.of[E].dealias match
           case AppliedType(constructor, List(argument)) =>
-            constructor.asType match
-              case '[type f[_]; f] =>
-                argument.asType match
-                  case '[a] => Expr.summon[SingletonBranch[f]].map(branch => '{ $branch.empty[a] }.asExprOf[E])
+            (constructor.asType, argument.asType).runtimeChecked match
+              case ('[type f[_]; f], '[a]) =>
+                Expr.summon[SingletonBranch[f]].map(branch => '{ $branch.empty[a] }.asExprOf[E])
           case _ => None
 
     def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
