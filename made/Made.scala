@@ -393,6 +393,30 @@ object Made:
           ]
         }
 
+    /**
+     * The empty value of `E` from its `SingletonBranch`: `Option[A]`, `A | Null` (a `Maybe[A]`, `Null` in any position),
+     * or any `F[A]` with an instance.
+     */
+    def emptyOf[E: Type]: Option[Expr[E]] =
+      val tpe = TypeRepr.of[E]
+      // With explicit nulls `Null <:< E` holds exactly when `E` admits `null`; `Any` does, but it is not a Maybe.
+      if TypeRepr.of[Null] <:< tpe then
+        Option
+          .when(!(TypeRepr.of[Any] <:< tpe))(Expr.summon[SingletonBranch[Maybe]])
+          .flatten
+          .map(branch => '{ $branch.empty[E].asInstanceOf[E] }) // `E` admits null, but is abstract here
+      else
+        tpe.dealias match
+          case AppliedType(constructor, List(argument)) =>
+            // `SingletonBranch[constructor]` cannot be written as a type here: a type constructor bound by a quote
+            // pattern is not unified with an instance's, so the search type is built by hand.
+            val branchType = Symbol.requiredClass("halotukozak.commons.SingletonBranch").typeRef.appliedTo(constructor)
+            Implicits.search(branchType) match
+              case success: ImplicitSearchSuccess =>
+                Some(TypeApply(Select.unique(success.tree, "empty"), List(Inferred(argument))).asExprOf[E])
+              case _ => None
+          case _ => None
+
     def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
@@ -403,23 +427,8 @@ object Made:
             '{ ??? }
 
       def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam]) {
-        // Any type with a `SingletonBranch` has an empty value: `Option[A]`, or `A | Null` (a `Maybe[A]`).
-        val empty = TypeRepr.of[E].dealias match
-          case OrType(_, right) if right =:= TypeRepr.of[Null] =>
-            Expr.summon[SingletonBranch[Maybe]].map(branch => '{ $branch.empty[Any] })
-          case _ =>
-            TypeRepr.of[E].dealias match
-              case AppliedType(constructor, List(argument)) =>
-                // `SingletonBranch[constructor]` cannot be written as a type here, so it is applied by hand.
-                val branchType =
-                  Symbol.requiredClass("halotukozak.commons.SingletonBranch").typeRef.appliedTo(constructor)
-                Implicits.search(branchType) match
-                  case success: ImplicitSearchSuccess =>
-                    Some(TypeApply(Select.unique(success.tree, "empty"), List(Inferred(argument))).asExpr)
-                  case _ => None
-              case _ => None
-        empty.map(_.asExprOf[E]).getOrElse {
-          report.error(s"optionalParam should be used only for types with a SingletonBranch defined:")
+        emptyOf[E].getOrElse {
+          report.error(s"optionalParam should be used only for types with a SingletonBranch defined")
           '{ ??? }
         }
       }

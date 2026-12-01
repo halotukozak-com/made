@@ -191,6 +191,16 @@ class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
     assert(b.default == "annotated")
   }
 
+  test("@optionalParam: Null may come first in the union") {
+    val m = Made.derived[NullFirst]
+    val x *: EmptyTuple = m.elems
+    assertEquals(x.default, null)
+  }
+
+  test("@optionalParam is not accepted for Any") {
+    assert(compileErrors("Made.derived[AnyOptional]").contains("SingletonBranch"))
+  }
+
   test("@optionalParam with a custom SingletonBranch") {
     given SingletonBranch[CustomOpt]:
       type Failed[T] = CustomOpt[T]
@@ -252,3 +262,6 @@ case class WithMutableDefault(functions: scala.collection.mutable.Set[String] = 
 case class GenericWithDefault[T](a: T, label: String = "default")
 case class GenericPair[T](a: T, b: Option[T] = None)
 case class GenericWhenAbsent[T](a: T, @whenAbsent("annotated") b: String = "default")
+
+case class NullFirst(@optionalParam x: Null | String)
+case class AnyOptional(@optionalParam x: Any)
