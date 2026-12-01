@@ -5,6 +5,7 @@ import halotukozak.made.annotation.*
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.deriving.Mirror
 import scala.quoted.*
+import scala.util.NotGiven
 import halotukozak.*
 import halotukozak.commons.*
 
@@ -393,30 +394,6 @@ object Made:
           ]
         }
 
-    /**
-     * The empty value of `E` from its `SingletonBranch`: `Option[A]`, `A | Null` (a `Maybe[A]`, `Null` in any position),
-     * or any `F[A]` with an instance.
-     */
-    def emptyOf[E: Type]: Option[Expr[E]] =
-      val tpe = TypeRepr.of[E]
-      // With explicit nulls `Null <:< E` holds exactly when `E` admits `null`; `Any` does, but it is not a Maybe.
-      if TypeRepr.of[Null] <:< tpe then
-        Option
-          .when(!(TypeRepr.of[Any] <:< tpe))(Expr.summon[SingletonBranch[Maybe]])
-          .flatten
-          .map(branch => '{ $branch.empty[E].asInstanceOf[E] }) // `E` admits null, but is abstract here
-      else
-        tpe.dealias match
-          case AppliedType(constructor, List(argument)) =>
-            // `SingletonBranch[constructor]` cannot be written as a type here: a type constructor bound by a quote
-            // pattern is not unified with an instance's, so the search type is built by hand.
-            val branchType = Symbol.requiredClass("halotukozak.commons.SingletonBranch").typeRef.appliedTo(constructor)
-            Implicits.search(branchType) match
-              case success: ImplicitSearchSuccess =>
-                Some(TypeApply(Select.unique(success.tree, "empty"), List(Inferred(argument))).asExprOf[E])
-              case _ => None
-          case _ => None
-
     def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
@@ -427,7 +404,7 @@ object Made:
             '{ ??? }
 
       def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam]) {
-        emptyOf[E].getOrElse {
+        Expr.summon[EmptyOf[E]].map(empty => '{ $empty() }).getOrElse {
           report.error(s"optionalParam should be used only for types with a SingletonBranch defined")
           '{ ??? }
         }
@@ -880,3 +857,14 @@ private final class MadeTransparentImpl[T, U, E <: MadeElem.Of[U] *: EmptyTuple,
   type Companion = C
   def unwrap(value: T): U = unwrapFn(value)
   def wrap(value: U): T = wrapFn(value)
+
+/** The empty value of `E`, found from a `SingletonBranch`: what `@optionalParam` defaults to. */
+private trait EmptyOf[E]:
+  def apply(): E
+
+private object EmptyOf:
+  /** `F[A]` with an instance, such as `Option[A]`. */
+  given [F[_], A] => (branch: SingletonBranch[F]) => EmptyOf[F[A]] = () => branch.empty[A]
+
+  /** `E` that admits `null` (with explicit nulls, `Null <:< E`), but not `Any`: a `Maybe`. */
+  given [E] => (Null <:< E, NotGiven[Any <:< E]) => EmptyOf[E] = () => null.asInstanceOf[E]
