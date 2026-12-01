@@ -439,7 +439,7 @@ object Made:
     (
       metaTypeOf(tSymbol),
       labelTypeOf(tSymbol, nameOf[T]),
-      Expr.ofRefinedTupleFixed(generatedElems.toList),
+      Expr.ofRefinedTuple(generatedElems.toList),
       if tCompanion.isNoSymbol then '{ NotExists } else Ref(tCompanion).asExprOf[AnyRef],
     ).runtimeChecked match {
       case (
@@ -611,7 +611,7 @@ object Made:
 
             reportOnDuplicates(names)
 
-            Expr.ofRefinedTupleFixed(exprs.toList) match
+            Expr.ofRefinedTuple(exprs.toList) match
               case '{ type mirroredElems <: Tuple; $mirroredElemsExpr: mirroredElems } =>
                 '{
                   new MadeProductImpl(
@@ -669,7 +669,7 @@ object Made:
 
             reportOnDuplicates(names)
 
-            Expr.ofRefinedTupleFixed(exprs.toList) match
+            Expr.ofRefinedTuple(exprs.toList) match
               case '{ type mirroredElems <: Tuple; $mirroredElemsExpr: mirroredElems } =>
                 '{
                   new MadeSumImpl(

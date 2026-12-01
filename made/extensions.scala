@@ -108,7 +108,7 @@ private def findAnnotationExpr[A <: Annotation: Type, M <: Tuple: Type](using qu
 
 @publicInBinary private def hasAnnotationsImpl[Es <: Tuple: Type, A <: Annotation: Type](using Quotes)
   : Expr[Tuple.Map[Es, [_] =>> Boolean]] = Expr
-  .ofRefinedTupleFixed:
+  .ofRefinedTuple:
     traverseTupleType(Type.of[Es]).map:
       case '[type m <: Tuple; { type Metadata = m }] => hasAnnotationImpl[A, m]
   .asInstanceOf[Expr[Tuple.Map[Es, [_] =>> Boolean]]]
@@ -117,17 +117,17 @@ private def findAnnotationExpr[A <: Annotation: Type, M <: Tuple: Type](using qu
   : Expr[Tuple.Map[As, [_] =>> Tuple.Map[Es, [_] =>> Boolean]]] =
   val elems = traverseTupleType(Type.of[Es])
   Expr
-    .ofRefinedTupleFixed:
+    .ofRefinedTuple:
       traverseTupleType(Type.of[As]).map:
         case '[type a <: Annotation; a] =>
-          Expr.ofRefinedTupleFixed:
+          Expr.ofRefinedTuple:
             elems.map:
               case '[type m <: Tuple; { type Metadata = m }] => hasAnnotationImpl[a, m]
     .asInstanceOf[Expr[Tuple.Map[As, [_] =>> Tuple.Map[Es, [_] =>> Boolean]]]]
 
 @publicInBinary private def getAnnotationsImpl[Es <: Tuple: Type, A <: Annotation: Type](using Quotes)
   : Expr[Tuple.Map[Es, [_] =>> A | NotExists]] = Expr
-  .ofRefinedTupleFixed:
+  .ofRefinedTuple:
     traverseTupleType(Type.of[Es]).map:
       case '[type m <: Tuple; { type Metadata = m }] => getAnnotationImpl[A, m]
   .asInstanceOf[Expr[Tuple.Map[Es, [_] =>> A | NotExists]]]

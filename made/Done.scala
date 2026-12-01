@@ -327,7 +327,7 @@ object Done:
           labelTypeOf(member, member.name),
           metaTypeOf(member),
           outputTpe,
-          Expr.ofRefinedTupleFixed(inputElems),
+          Expr.ofRefinedTuple(inputElems),
           paramListsType,
         ).runtimeChecked match
           case (
@@ -391,7 +391,7 @@ object Done:
     (
       labelTypeOf(tSymbol, nameOf[T]),
       metaTypeOf(tSymbol),
-      Expr.ofRefinedTupleFixed(operations),
+      Expr.ofRefinedTuple(operations),
     ).runtimeChecked match
       case (
             '[type label <: String; label],
