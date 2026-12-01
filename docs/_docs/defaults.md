@@ -126,30 +126,34 @@ The `query` field has type `Option[String]` but no `@optionalParam` annotation a
 `default` is `NotExists` (meaning "no default available", not the `Option[String]` value `None`).
 
 To support your own optional types, provide a `SingletonBranch` instance. The following example defines a
-`Fallback[A]` wrapper and an instance for it, then uses `@optionalParam` on a field of that type.
+`Slot[A]` type, which is either empty or full, and an instance for it, then uses `@optionalParam` on a field of that type.
 
 ```scala
 import halotukozak.commons.SingletonBranch
 import halotukozak.made.*
 import halotukozak.made.annotation.*
 
-case class Fallback[A](value: A)
+enum Slot[+A]:
+  case Empty extends Slot[Nothing]
+  case Full(value: A)
 
-given SingletonBranch[Fallback]:
-  type Failed[T] = Fallback[T]
-  type Wrapped[T] = Fallback[T]
-  def wrap[T](a: T): Fallback[T] = Fallback(a)
-  def empty[T]: Fallback[T] = Fallback("N/A".asInstanceOf[T])
-  def unwrap[A](elem: Fallback[A]): A = elem.value
-  def isFailed[A](elem: Fallback[A]): Boolean = elem.value == "N/A"
-  def error[A](elem: Fallback[A]): Null = null
+given SingletonBranch[Slot]:
+  type Failed[T] = Slot.Empty.type
+  type Wrapped[T] = Slot.Full[T]
+  def wrap[T](a: T): Slot.Full[T] = Slot.Full(a)
+  def empty[T]: Slot.Empty.type = Slot.Empty
+  def unwrap[A](elem: Slot[A]): A = elem match
+    case Slot.Full(value) => value
+    case Slot.Empty => throw java.util.NoSuchElementException("unwrap on Empty")
+  def isFailed[A](elem: Slot[A]): Boolean = elem == Slot.Empty
+  def error[A](elem: Slot[A]): Null = null
 
-case class Settings(@optionalParam label: Fallback[String])
+case class Settings(@optionalParam label: Slot[String])
 
 val mirror = Made.derived[Settings]
 val elem *: EmptyTuple = mirror.elems
 
-assert(elem.default == Fallback("N/A"))
+assert(elem.default == Slot.Empty)
 ```
 
 ## Using Defaults in Derivation

@@ -202,18 +202,20 @@ class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
   }
 
   test("@optionalParam with a custom SingletonBranch") {
-    given SingletonBranch[CustomOpt]:
-      type Failed[T] = CustomOpt[T]
-      type Wrapped[T] = CustomOpt[T]
-      def wrap[T](a: T): CustomOpt[T] = CustomOpt(a)
-      def empty[T]: CustomOpt[T] = CustomOpt("none".asInstanceOf[T])
-      def unwrap[A](elem: CustomOpt[A]): A = elem.value
-      def isFailed[A](elem: CustomOpt[A]): Boolean = elem.value == "none"
-      def error[A](elem: CustomOpt[A]): Null = null
+    given SingletonBranch[Slot]:
+      type Failed[T] = Slot.Empty.type
+      type Wrapped[T] = Slot.Full[T]
+      def wrap[T](a: T): Slot.Full[T] = Slot.Full(a)
+      def empty[T]: Slot.Empty.type = Slot.Empty
+      def unwrap[A](elem: Slot[A]): A = elem match
+        case Slot.Full(value) => value
+        case Slot.Empty => throw java.util.NoSuchElementException("unwrap on Empty")
+      def isFailed[A](elem: Slot[A]): Boolean = elem == Slot.Empty
+      def error[A](elem: Slot[A]): Null = null
 
     val m = Made.derived[WithCustomOptional]
     val x *: EmptyTuple = m.elems
-    assertEquals(x.default, CustomOpt("none"))
+    assertEquals(x.default, Slot.Empty)
   }
 
   test("mutable default is fresh on every access, not shared") {
@@ -250,8 +252,11 @@ case class OptionalParamPriority(
   @optionalParam b: Option[Int] = Some(1),
 )
 
-case class CustomOpt[A](value: A)
-case class WithCustomOptional(@optionalParam x: CustomOpt[String])
+enum Slot[+A]:
+  case Empty extends Slot[Nothing]
+  case Full(value: A)
+
+case class WithCustomOptional(@optionalParam x: Slot[String])
 
 object RecWithDefault:
   case class Node(value: Int, @whenAbsent(None) next: Option[Node])
