@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 import halotukozak.*
 import halotukozak.made.annotation.{name, repeated, AnnotationAggregate, MetaAnnotation}
 

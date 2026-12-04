@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 import halotukozak.made.annotation.*
 import scala.compiletime.testing.typeCheckErrors
 

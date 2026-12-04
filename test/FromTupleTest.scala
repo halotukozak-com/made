@@ -1,5 +1,8 @@
 package halotukozak.made
 
+// capture checking is off here: under it `m.Elems` gets a capture-set variable, and
+// `Tuple.Map[m.Elems, MadeElem.ExtractOf]` (`m.ElemTypes`) cannot reduce on it (see CAPTURE_CHECKING.md)
+
 class FromTupleTest extends munit.FunSuite:
   import FromTupleTest.*
 

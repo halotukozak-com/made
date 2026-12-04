@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 import halotukozak.made.annotation.MetaAnnotation
 
 import scala.annotation.meta

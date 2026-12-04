@@ -1,6 +1,8 @@
 package halotukozak.made
 package example.show
 
+import language.experimental.captureChecking
+
 class ShowTest extends munit.FunSuite:
   test("showProduct") {
     val userShow = Show.derived[User]

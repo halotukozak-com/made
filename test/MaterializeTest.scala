@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 trait Calc:
   def add(a: Int, b: Int): Int
   def name: String

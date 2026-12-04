@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 /**
  * munit's own Compare instances take an `A <:< B` given, and resolving such a given for a union type
  * trips -Winfer-union even when the union comes from the expected type rather than from inference.

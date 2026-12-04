@@ -2,6 +2,8 @@
 
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 import halotukozak.made.annotation.*
 import halotukozak.made.util.SnippetCompiler
 import halotukozak.made.util.SnippetCompiler.containsMessage

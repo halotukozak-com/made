@@ -1,5 +1,7 @@
 package halotukozak.made.annotation
 
+import language.experimental.captureChecking
+
 /**
  * Marks a `val` or `def` to be included in `Made.GeneratedElems`.
  *

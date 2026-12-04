@@ -1,6 +1,8 @@
 package halotukozak.made
 package example.fromMap
 
+import language.experimental.captureChecking
+
 import halotukozak.made.annotation.optionalParam
 
 class FromMapTest extends munit.FunSuite:

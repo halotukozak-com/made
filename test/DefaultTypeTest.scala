@@ -1,5 +1,8 @@
 package halotukozak.made
 
+// capture checking is off here: under it an inline match on `field.default` sees the by-name type `-> y.Default`,
+// and the element projections `(... & MadeFieldElem)#Default` no longer conform (see CAPTURE_CHECKING.md)
+
 import halotukozak.made.annotation.*
 
 import scala.compiletime.testing.typeCheckErrors

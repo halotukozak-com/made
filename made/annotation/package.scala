@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 /**
  * Annotation system for Made mirrors.
  *
