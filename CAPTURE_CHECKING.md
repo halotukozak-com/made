@@ -11,13 +11,17 @@ flag: a file that cannot be checked yet stays out, with a comment at its top say
 
 Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 
+`Done.derivedImpl` builds the `ParamLists` tuple type with `TypeRepr` rather than quoted-pattern matches, whose
+inferred capture-set variables made the results stop conforming to the declared quoted types, and types each
+operation it builds as `Expr[DoneOperation]`. The operation implementations behind `DoneOperation.EmptyApply` and
+`SingleApply` take pure functions, since those traits have a pure self type and so may not capture anything.
+
 ## Files without capture checking
 
 ### Sources
 
 | File              | Reason                                                       |
 |-------------------|--------------------------------------------------------------|
-| `made/Done.scala` | [Quoted patterns infer capture sets](#quoted-patterns-infer-capture-sets) |
 | `made/annotation/whenAbsent.scala` | [Fails under coverage instrumentation](#fails-under-coverage-instrumentation) |
 
 ### Tests
@@ -47,17 +51,6 @@ Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 Found:    Type[whenAbsent[T]{val v: () ?->{any} T}]
 Required: Type[whenAbsent[T]]
 Note that capability `any` cannot flow into capture set {any} of value $8$.
-```
-
-### Quoted patterns infer capture sets
-
-The `Done` macro builds its types with quoted-pattern matches such as `case '[type nT <: Int; nT] => Type.of[nT *: acc]`.
-Under capture checking the types of the branches get capture-set variables and no longer conform to the declared
-quoted types:
-
-```
-Found:    Type[? >: (Nothing *: ((Nothing & Tuple)^'s1))^'s2 <: (Int *: (Tuple^'s3))^'s4]^'s5
-Required: Type[? >: (Nothing *: (acc^'s6))^'s7 <: (Int *: (acc^'s8))^'s9]^'s10
 ```
 
 ### Match types do not reduce
