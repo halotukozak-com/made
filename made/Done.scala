@@ -1,7 +1,6 @@
 package halotukozak.made
 
-// capture checking is off here: the quoted-pattern matches in the macro infer capture-set variables
-// (`Type[(Int *: acc^'s1)^'s2]`), and the results no longer conform to the declared quoted types (see CAPTURE_CHECKING.md)
+import language.experimental.captureChecking
 
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.quoted.*
@@ -318,13 +317,11 @@ object Done:
         // defs / vals and `List(Nil)` for an empty-parens `def f()`, so this faithfully
         // distinguishes the two shapes while keeping `InputElems` flattened.
         val paramListSizes: List[Int] = member.paramSymss.map(_.count(!_.isType))
-        val paramListsType: Type[? <: Tuple] =
-          paramListSizes.foldRight[Type[? <: Tuple]](Type.of[EmptyTuple]):
-            case (n, '[type acc <: Tuple; acc]) =>
-              ConstantType(IntConstant(n)).asType match
-                case '[type nT <: Int; nT] => Type.of[nT *: acc]
-                case _ => wontHappen
-            case (_, _) => wontHappen
+        val paramListsType: Type[?] =
+          paramListSizes
+            .foldRight(TypeRepr.of[EmptyTuple]): (n, acc) =>
+              TypeRepr.of[*:].appliedTo(List(ConstantType(IntConstant(n)), acc))
+            .asType
         (
           opTpe.asType,
           labelTypeOf(member, member.name),
@@ -341,7 +338,7 @@ object Done:
                 '{ type inputElems <: Tuple; $inputElemsExpr: inputElems },
                 '[type paramLists <: Tuple; paramLists],
               ) =>
-            params match
+            val operation: Expr[DoneOperation] = params match
               case Nil =>
                 '{
                   new EmptyDoneOperationImpl[T, outputTpe](outer =>
@@ -390,6 +387,7 @@ object Done:
                     },
                   ]
                 }
+            operation
 
     (
       labelTypeOf(tSymbol, nameOf[T]),
@@ -544,14 +542,14 @@ private final class DoneImpl[T, L <: String, M <: Tuple, Ops <: Tuple](val opera
   type Metadata = M
   type Operations = Ops
 
-private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) => Out)
+private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) -> Out)
   extends DoneOperation:
   type OuterType = Outer
   type OutputType = Out
   type InputElems = IE
   def apply(outer: Outer, args: Args): Out = invoke(outer, args.asInstanceOf[Tuple])
 
-private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer => Out) extends DoneOperation.EmptyApply:
+private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) extends DoneOperation.EmptyApply:
   type OuterType = Outer
   type OutputType = Out
   type InputElems = EmptyTuple
@@ -560,7 +558,7 @@ private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer => Out) ext
 
 private final class SingleDoneOperationImpl[Outer, Out, ArgT](
   val inputElems: InputElem.Of[ArgT] *: EmptyTuple,
-  invoke: (Outer, Tuple) => Out,
+  invoke: (Outer, Tuple) -> Out,
 ) extends DoneOperation.SingleApply:
   type OuterType = Outer
   type OutputType = Out
