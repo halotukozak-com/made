@@ -11,6 +11,9 @@ flag: a file that cannot be checked yet stays out, with a comment at its top say
 
 Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 
+`whenAbsent.valueImpl` finds the annotation by its class symbol instead of summoning `Type[whenAbsent[T]]`: coverage
+instrumentation lifts that `Type` into a val typed with the by-name `v` refinement, which capture checking rejects.
+
 ## Files without capture checking
 
 ### Sources
@@ -18,7 +21,6 @@ Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 | File              | Reason                                                       |
 |-------------------|--------------------------------------------------------------|
 | `made/Done.scala` | [Quoted patterns infer capture sets](#quoted-patterns-infer-capture-sets) |
-| `made/annotation/whenAbsent.scala` | [Fails under coverage instrumentation](#fails-under-coverage-instrumentation) |
 
 ### Tests
 
@@ -37,17 +39,6 @@ Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 | `test/example/generated/GeneratedTest.scala` | [Compiler crash in match-type reduction](#compiler-crash-in-match-type-reduction) |
 
 ## Reasons
-
-### Fails under coverage instrumentation
-
-`whenAbsent.scala` passes capture checking in a plain build, but CI compiles with coverage instrumentation
-(`-coverage-out`), and the instrumented macro does not:
-
-```
-Found:    Type[whenAbsent[T]{val v: () ?->{any} T}]
-Required: Type[whenAbsent[T]]
-Note that capability `any` cannot flow into capture set {any} of value $8$.
-```
 
 ### Quoted patterns infer capture sets
 
