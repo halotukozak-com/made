@@ -96,10 +96,14 @@ With capture checking on, compiling this file does not terminate (stopped after 
 compiler recursing in the capture checker's setup phase, `cc.Setup.toCapturing` → `mapFollowingAliases` →
 `mapArgs`, on the types `Made.derived` produces. The same happens in commons.
 
+The trigger is `Made.derived` on a case class with more than 22 fields (`Big`). 22 fields compile in seconds, 23 do
+not finish, on 3.9.0 and on the 3.11 nightly.
+
 ### Compiler crash on `@whenAbsent`
 
-`whenAbsent` takes its value as a context function, `whenAbsent[T](v: () ?=> T)`. With capture checking on, the
-compiler crashes in the `cc` phase on the `@whenAbsent(...)` annotations in this file:
+`whenAbsent` takes its value by name, `whenAbsent[T](v: => T)`, which the compiler shows as `() ?=> T`. With capture
+checking on, reading the default of a `@whenAbsent(Option(42)) a: Option[Int]` field through `Made.derived` crashes
+the compiler in the `cc` phase (a `String` value does not):
 
 ```
 unhandled exception while running cc on test/MadeDefaultsTest.scala
@@ -107,7 +111,8 @@ dotty.tools.dotc.core.TypeError: invalid new prefix [T] =>> whenAbsent[T]{val v:
   cannot replace whenAbsent in type (whenAbsent#<init> : [T](v: () ?=> T): whenAbsent[T])
 ```
 
-Capture-checked callers that use `@whenAbsent` are likely to hit it too.
+Capture-checked callers that use `@whenAbsent` with such values are likely to hit it too. It no longer crashes on
+the 3.11 nightly (`3.11.0-RC1-bin-20261202-f4a7917-NIGHTLY`).
 
 ### Compiler crash in match-type reduction
 
