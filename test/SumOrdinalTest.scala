@@ -1,5 +1,7 @@
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 class SumOrdinalTest extends munit.FunSuite:
   import SumOrdinalTest.*
 

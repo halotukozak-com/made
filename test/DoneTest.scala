@@ -1,5 +1,8 @@
 package halotukozak.made
 
+// capture checking is off here: under it `op.InputElems` gets a capture-set variable, and
+// `Tuple.Map[op.InputElems, InputElem.ExtractOf]` cannot reduce on it (see CAPTURE_CHECKING.md)
+
 import halotukozak.made.annotation.*
 
 class DoneTest extends munit.FunSuite:

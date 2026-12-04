@@ -1,5 +1,7 @@
 package halotukozak.made.annotation
 
+import language.experimental.captureChecking
+
 /**
  * Marks a field to use `SingletonBranch[F].empty` as its default value, where the field's type is `F[A]`.
  *

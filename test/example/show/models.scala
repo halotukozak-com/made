@@ -1,5 +1,7 @@
 package halotukozak.made.example.show
 
+import language.experimental.captureChecking
+
 import halotukozak.made.annotation.transparent
 
 case class User(name: String, age: Int)

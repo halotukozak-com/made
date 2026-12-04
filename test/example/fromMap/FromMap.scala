@@ -1,5 +1,8 @@
 package halotukozak.made
 package example.fromMap
+
+import language.experimental.captureChecking
+
 import halotukozak.commons.toArrayOf
 
 trait FromMap[T]:

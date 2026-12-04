@@ -1,5 +1,8 @@
 package halotukozak.made
 
+// capture checking is off here: under it a tuple type gets a capture-set variable (`(A *: EmptyTuple)^'s1`),
+// which the commons `containsOnly.Loop` match type cannot reduce (see CAPTURE_CHECKING.md)
+
 import halotukozak.made.annotation.*
 import halotukozak.commons.containsOnly
 

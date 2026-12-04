@@ -1,5 +1,8 @@
 package halotukozak.made
 
+// capture checking is off here: with it on, the compiler crashes in the cc phase on the `@whenAbsent` annotations
+// ("invalid new prefix [T] =>> whenAbsent[T]{val v: () ?->'s1 T}", see CAPTURE_CHECKING.md)
+
 import halotukozak.commons.SingletonBranch
 import halotukozak.made.annotation.*
 class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:

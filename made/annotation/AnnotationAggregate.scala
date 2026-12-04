@@ -1,5 +1,7 @@
 package halotukozak.made.annotation
 
+import language.experimental.captureChecking
+
 import scala.annotation.{publicInBinary, StaticAnnotation}
 import scala.quoted.*
 

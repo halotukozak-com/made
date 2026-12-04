@@ -1,6 +1,9 @@
 package halotukozak.made
 package example.transparent
 
+// capture checking is off here: the anonymous `Codec` that `Codec.derived` inlines fails the override check,
+// `encode(value: Email^'s3)` against `encode(value: Email^'s1)` (see CAPTURE_CHECKING.md)
+
 import halotukozak.made.annotation.*
 
 import scala.annotation.nowarn

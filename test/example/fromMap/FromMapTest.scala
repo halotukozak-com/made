@@ -1,6 +1,9 @@
 package halotukozak.made
 package example.fromMap
 
+// capture checking is off here: on Scala.js the anonymous instance that the example `derived` inlines fails
+// the override check (`show(value: User^'s1)` against `show(value: (User & Product)^'s6)`) (see CAPTURE_CHECKING.md)
+
 import halotukozak.made.annotation.optionalParam
 
 class FromMapTest extends munit.FunSuite:

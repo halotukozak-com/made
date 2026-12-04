@@ -2,6 +2,8 @@
 
 package halotukozak.made.util
 
+import language.experimental.captureChecking
+
 import dotty.tools.dotc.Driver
 import dotty.tools.dotc.reporting.{Diagnostic, StoreReporter}
 

@@ -1,5 +1,8 @@
 package halotukozak.made
 
+// capture checking is off here: the quoted-pattern matches in the macro infer capture-set variables
+// (`Type[(Int *: acc^'s1)^'s2]`), and the results no longer conform to the declared quoted types (see CAPTURE_CHECKING.md)
+
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.quoted.*
 import scala.NamedTuple.{AnyNamedTuple, NamedTuple}

@@ -2,6 +2,8 @@
 
 package halotukozak.made
 
+import language.experimental.captureChecking
+
 import dotty.tools.dotc.reporting.Diagnostic
 import halotukozak.made.util.SnippetCompiler
 import halotukozak.made.util.SnippetCompiler.containsMessage

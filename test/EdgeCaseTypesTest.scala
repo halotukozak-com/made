@@ -2,6 +2,9 @@
 
 package halotukozak.made
 
+// capture checking is off here: with it on, the compiler never finishes this file; it spins in the capture checker's
+// setup phase on the types `Made.derived` produces (see CAPTURE_CHECKING.md)
+
 import halotukozak.made.annotation.{transparent, MetaAnnotation}
 import halotukozak.made.util.SnippetCompiler
 import halotukozak.made.util.SnippetCompiler.containsMessage
