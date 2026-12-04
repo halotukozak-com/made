@@ -6,10 +6,11 @@ Capture checking is switched on per file, with
 import language.experimental.captureChecking
 ```
 
-right after the `package` clause, in sources and tests alike. There is no global `-language:experimental.captureChecking`
+right after the `package` clause, in sources and tests alike. Separation checking is switched on the same way, with
+`import language.experimental.separationChecking` next to it (Scala 3.9.0 needs both). There is no global `-language:experimental.captureChecking`
 flag: a file that cannot be checked yet stays out, with a comment at its top saying why, and is listed below.
 
-Checked with Scala 3.9.0. Every file not listed here has capture checking on.
+Checked with Scala 3.9.0. Every file not listed here has capture checking and separation checking on.
 
 ## Files without capture checking
 
@@ -35,6 +36,12 @@ Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 | `test/example/show/ShowTest.scala` | [Inlined overrides fail](#inlined-overrides-fail) (Scala.js only) |
 | `test/example/fromMap/FromMapTest.scala` | [Inlined overrides fail](#inlined-overrides-fail) (Scala.js only) |
 | `test/example/generated/GeneratedTest.scala` | [Compiler crash in match-type reduction](#compiler-crash-in-match-type-reduction) |
+
+## Files with capture checking but without separation checking
+
+| File | Reason |
+|------|--------|
+| `test/util/SnippetCompiler.scala` | [Array to a Java API](#array-to-a-java-api) |
 
 ## Reasons
 
@@ -143,3 +150,8 @@ same way on Scala.js, so they are left out as well:
 error overriding method show in trait Show of type (value: User^'s1): String;
   method show of type (value: (User & Product)^'s6): String has incompatible type
 ```
+
+### Array to a Java API
+
+`SnippetCompiler` passes `options.concat(...).toArray` to `Driver.process`. With separation checking the array has the
+type `Array[String]^{any.rd}`, and the parameter asks for `Array[String]^{}`.

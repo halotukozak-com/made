@@ -1,6 +1,7 @@
 package halotukozak.made.annotation
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import scala.annotation.RefiningAnnotation
 

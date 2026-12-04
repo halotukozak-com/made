@@ -3,6 +3,7 @@
 package halotukozak.made
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import dotty.tools.dotc.reporting.Diagnostic
 import halotukozak.made.util.SnippetCompiler
