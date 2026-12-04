@@ -1,8 +1,7 @@
 package halotukozak.made
 package annotation
 
-// capture checking is off here: it passes on its own, but fails once coverage instrumentation (CI's -coverage-out)
-// rewrites the macro: `Type[whenAbsent[T]{val v: () ?->{any} T}]` no longer conforms to `Type[whenAbsent[T]]` (see CAPTURE_CHECKING.md)
+import language.experimental.captureChecking
 
 import scala.annotation.publicInBinary
 import scala.quoted.*
@@ -58,8 +57,10 @@ object whenAbsent:
       case DefaultValueMethod(paramSymbol) => paramSymbol
       case other => other
 
-    owner.getAnnotation(TypeRepr.of[whenAbsent[T]].typeSymbol) match
-      case Some(annot) => '{ ${ annot.asExprOf[whenAbsent[T]] }.value }
+    // no `Type[whenAbsent[T]]` here: coverage instrumentation lifts it into a val typed with the by-name `v`
+    // refinement, which capture checking rejects
+    owner.getAnnotation(Symbol.requiredClass("halotukozak.made.annotation.whenAbsent")) match
+      case Some(annot) => '{ ${ annot.asExpr.asInstanceOf[Expr[whenAbsent[T]]] }.value }
       case _ =>
         report.error("whenAbsent.value can only be used inside a parameter annotated with @whenAbsent")
         '{ ??? }
