@@ -32,6 +32,8 @@ Checked with Scala 3.9.0. Every file not listed here has capture checking on.
 | `test/EdgeCaseTypesTest.scala`        | [Compiler never finishes](#compiler-never-finishes)                         |
 | `test/MadeDefaultsTest.scala`         | [Compiler crash on `@whenAbsent`](#compiler-crash-on-whenabsent)            |
 | `test/example/transparent/TransparentWrappingTest.scala` | [Inlined overrides fail](#inlined-overrides-fail) |
+| `test/example/show/ShowTest.scala` | [Inlined overrides fail](#inlined-overrides-fail) (Scala.js only) |
+| `test/example/fromMap/FromMapTest.scala` | [Inlined overrides fail](#inlined-overrides-fail) (Scala.js only) |
 | `test/example/generated/GeneratedTest.scala` | [Compiler crash in match-type reduction](#compiler-crash-in-match-type-reduction) |
 
 ## Reasons
@@ -127,4 +129,12 @@ override check rejects them:
 ```
 error overriding method encode in trait Codec of type (value: Email^'s1): String;
   method encode of type (value: Email^'s3): String has incompatible type
+```
+
+`ShowTest` and `FromMapTest` (the example `Show.derived` and `FromMap.derived`) compile on the JVM but fail the
+same way on Scala.js, so they are left out as well:
+
+```
+error overriding method show in trait Show of type (value: User^'s1): String;
+  method show of type (value: (User & Product)^'s6): String has incompatible type
 ```
