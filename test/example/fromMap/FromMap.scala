@@ -2,6 +2,7 @@ package halotukozak.made
 package example.fromMap
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import halotukozak.commons.toArrayOf
 
