@@ -1,6 +1,7 @@
 package halotukozak.made.example.show
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import halotukozak.made.annotation.transparent
 

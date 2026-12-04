@@ -1,6 +1,7 @@
 package halotukozak.made.annotation
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 /**
  * Marker injected by `Made.derived` on fields declared with varargs (`T*`).

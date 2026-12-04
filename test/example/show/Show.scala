@@ -2,6 +2,7 @@ package halotukozak.made
 package example.show
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import scala.reflect.ClassTag
 import halotukozak.commons.toArrayOf

@@ -1,6 +1,7 @@
 package halotukozak.made
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import halotukozak.*
 import halotukozak.made.annotation.{name, repeated, AnnotationAggregate, MetaAnnotation}

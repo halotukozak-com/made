@@ -1,6 +1,7 @@
 package halotukozak.made.annotation
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 /**
  * Marks a case class for `Made.Transparent` derivation instead of `Made.Product`.
