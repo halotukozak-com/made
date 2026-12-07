@@ -1,8 +1,8 @@
 package halotukozak.made
 package annotation
 
-// capture checking is off here: it passes on its own, but fails once coverage instrumentation (CI's -coverage-out)
-// rewrites the macro: `Type[whenAbsent[T]{val v: () ?->{any} T}]` no longer conforms to `Type[whenAbsent[T]]` (see CAPTURE_CHECKING.md)
+import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import scala.annotation.publicInBinary
 import scala.quoted.*
@@ -21,7 +21,7 @@ import scala.quoted.*
  * @see [[halotukozak.made.MadeFieldElem]]
  * @see [[optionalParam]]
  */
-class whenAbsent[+T](v: => T) extends MetaAnnotation:
+class whenAbsent[+T](v: -> T) extends MetaAnnotation:
   def value: T = v
 
 object whenAbsent:

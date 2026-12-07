@@ -1,7 +1,7 @@
 package halotukozak.made
 
-// capture checking is off here: with it on, the compiler crashes in the cc phase on the `@whenAbsent` annotations
-// ("invalid new prefix [T] =>> whenAbsent[T]{val v: () ?->'s1 T}", see CAPTURE_CHECKING.md)
+// capture and separation checking are off here: the compiler crashes on the `@whenAbsent` annotations
+// https://github.com/halotukozak-com/made/issues/221
 
 import halotukozak.commons.SingletonBranch
 import halotukozak.made.annotation.*
@@ -150,7 +150,7 @@ class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
     val (x, y, z) = m.elems
 
     assertEquals(x.default, None)
-    assertEquals(y.default, null)
+    assert(y.default == null)
     assertEquals(z.default, NotExists)
   }
 
@@ -197,7 +197,7 @@ class MadeDefaultsTest extends munit.FunSuite, UnionSafeCompare:
   test("@optionalParam: Null may come first in the union") {
     val m = Made.derived[NullFirst]
     val x *: EmptyTuple = m.elems
-    assertEquals(x.default, null)
+    assert(x.default == null)
   }
 
   test("@optionalParam is not accepted for Any") {

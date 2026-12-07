@@ -1,6 +1,7 @@
 package halotukozak.made
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 /**
  * munit's own Compare instances take an `A <:< B` given, and resolving such a given for a union type

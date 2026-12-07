@@ -2,8 +2,8 @@
 
 package halotukozak.made
 
-// capture checking is off here: with it on, the compiler never finishes this file; it spins in the capture checker's
-// setup phase on the types `Made.derived` produces (see CAPTURE_CHECKING.md)
+// capture and separation checking are off here: the compiler never finishes on more than 22 fields
+// https://github.com/halotukozak-com/made/issues/223
 
 import halotukozak.made.annotation.{transparent, MetaAnnotation}
 import halotukozak.made.util.SnippetCompiler

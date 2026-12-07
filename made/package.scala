@@ -1,6 +1,7 @@
 package halotukozak
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 /**
  * Extended mirrors for Scala types, adding annotation metadata, element-level detail,

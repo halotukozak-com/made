@@ -1,6 +1,7 @@
 package halotukozak.made
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.quoted.*

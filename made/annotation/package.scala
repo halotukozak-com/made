@@ -1,6 +1,7 @@
 package halotukozak.made
 
 import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 /**
  * Annotation system for Made mirrors.
