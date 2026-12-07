@@ -1,7 +1,7 @@
 package halotukozak.made
 
-// capture checking is off here: under it `op.InputElems` gets a capture-set variable, and
-// `Tuple.Map[op.InputElems, InputElem.ExtractOf]` cannot reduce on it (see CAPTURE_CHECKING.md)
+// capture and separation checking are off here: `Tuple.Map` over `op.InputElems` does not reduce
+// https://github.com/halotukozak-com/made/issues/220
 
 import halotukozak.made.annotation.*
 

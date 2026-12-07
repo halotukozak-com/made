@@ -28,7 +28,7 @@ class MappedTupleEvidenceTest extends munit.FunSuite:
     assertEquals(codec.defaults(1), 25)
 
     // the captured constructor still rebuilds a value end-to-end
-    assertEquals(codec.ctor(Array("Bob", 30, Some("x"))), User("Bob", 30, Some("x")))
+    assertEquals(codec.ctor(caps.freeze(Array[Any]("Bob", 30, Some("x")))), User("Bob", 30, Some("x")))
   }
 
   test("covariant functor maps resolve toArrayOf[F[Any]] with no witness") {
@@ -78,30 +78,32 @@ object MappedTupleEvidenceTest:
     given MCodec[Option[String]] = new MCodec[Option[String]] {}
 
     final class Product[T](
-      val labels: Array[String],
-      val codecs: Array[MCodec[Any]],
-      val defaults: Array[Any | NotExists],
+      val labels: Array[String]^{},
+      val codecs: Array[MCodec[Any]]^{},
+      val defaults: Array[Any | NotExists]^{},
       val optionalFlags: Array[Boolean],
-      val ctor: Array[Any] => T,
+      val ctor: Array[Any]^{} -> T,
     ) extends MCodec[T]
 
     inline def derived[T](using m: Made.Of[T]): Product[T] = inline m match
       case m: Made.ProductOf[T & scala.Product] => deriveProduct(m).asInstanceOf[Product[T]]
 
     inline def deriveProduct[T](m: Made.ProductOf[T]): Product[T] = Product[T](
-      compiletime.constValueTuple[m.ElemLabels].toArrayOf[String],
+      caps.freeze(compiletime.constValueTuple[m.ElemLabels].toArrayOf[String]),
       // `MCodec` is invariant, so `MCodec[Int]` is not a `MCodec[Any]`: this widening is an
       // erasure-safe cast, not a typed subtype relation, so it needs an explicit witness.
       // (A covariant `Show[+T]` would resolve here automatically via the `F[+_]` given.)
-      compiletime.summonAll[Tuple.Map[m.ElemTypes, MCodec]].toArrayOf[MCodec[Any]](using containsOnly.refl),
-      m.elems
-        .mapAs[MadeFieldElem][[e <: MadeFieldElem] =>> Any | NotExists]([e <: MadeFieldElem] =>
-          (elem: e) => elem.default,
-        )
-        .toArrayOf[Any | NotExists],
+      caps.freeze(compiletime.summonAll[Tuple.Map[m.ElemTypes, MCodec]].toArrayOf[MCodec[Any]](using containsOnly.refl)),
+      caps.freeze(
+        m.elems
+          .mapAs[MadeFieldElem][[e <: MadeFieldElem] =>> Any | NotExists]([e <: MadeFieldElem] =>
+            (elem: e) => elem.default,
+          )
+          .toArrayOf[Any | NotExists],
+      ),
       // `hasAnnotations` declares `Tuple.Map[es.type, [_] =>> Boolean]`, so the `constMap` given
       // proves `containsOnly Boolean` and `toArrayOf[Boolean]` resolves with no witness.
-      m.elems.hasAnnotations[optionalParam].toArrayOf[Boolean],
+      caps.freeze(m.elems.hasAnnotations[optionalParam].toArrayOf[Boolean]),
       m.fromUnsafeArray,
     )
 

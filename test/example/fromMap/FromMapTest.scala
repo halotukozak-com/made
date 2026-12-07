@@ -1,8 +1,8 @@
 package halotukozak.made
 package example.fromMap
 
-// capture checking is off here: on Scala.js the anonymous instance that the example `derived` inlines fails
-// the override check (`show(value: User^'s1)` against `show(value: (User & Product)^'s6)`) (see CAPTURE_CHECKING.md)
+// capture and separation checking are off here: the override check fails on Scala.js
+// https://github.com/halotukozak-com/made/issues/225
 
 import halotukozak.made.annotation.optionalParam
 

@@ -1,8 +1,8 @@
 package halotukozak.made
 package example.generated
 
-// capture checking is off here: with it on, the compiler crashes in the cc phase with a MatchError in
-// `MatchTypeCaseSpec.analyze` on a match-type case that carries a capture annotation (see CAPTURE_CHECKING.md)
+// capture and separation checking are off here: the compiler crashes in match-type reduction
+// https://github.com/halotukozak-com/made/issues/222
 
 import halotukozak.made.annotation.generated
 

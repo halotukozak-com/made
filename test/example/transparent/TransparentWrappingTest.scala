@@ -1,8 +1,8 @@
 package halotukozak.made
 package example.transparent
 
-// capture checking is off here: the anonymous `Codec` that `Codec.derived` inlines fails the override check,
-// `encode(value: Email^'s3)` against `encode(value: Email^'s1)` (see CAPTURE_CHECKING.md)
+import language.experimental.captureChecking
+import language.experimental.separationChecking
 
 import halotukozak.made.annotation.*
 
@@ -34,11 +34,11 @@ class TransparentWrappingTest extends munit.FunSuite:
       def decode(raw: String): T
 
     object Codec:
-      given Codec[String] with
+      given Codec[String]:
         def encode(value: String): String = value
         def decode(raw: String): String = raw
 
-      given Codec[Long] with
+      given Codec[Long]:
         def encode(value: Long): String = value.toString
         def decode(raw: String): Long = raw.toLong
 
@@ -54,10 +54,10 @@ class TransparentWrappingTest extends munit.FunSuite:
           def decode(raw: String): T = m.wrap(innerCodec.decode(raw))
 
     @transparent
-    case class Email(value: String)
+    case class Email(value: String) extends caps.Pure
 
     @transparent
-    case class UserId(value: Long)
+    case class UserId(value: Long) extends caps.Pure
 
     val emailCodec = Codec.derived[Email]
     assert(emailCodec.encode(Email("alice@example.com")) == "alice@example.com")

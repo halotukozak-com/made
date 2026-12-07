@@ -1,10 +1,11 @@
 package halotukozak.made
 
-// capture checking is off here: under it an inline match on `field.default` sees the by-name type `-> y.Default`,
-// and the element projections `(... & MadeFieldElem)#Default` no longer conform (see CAPTURE_CHECKING.md)
+// capture and separation checking are off here: an inline match on the by-name `field.default` does not typecheck
+// https://github.com/halotukozak-com/made/issues/224
 
 import halotukozak.made.annotation.*
 
+import scala.annotation.nowarn
 import scala.compiletime.testing.typeCheckErrors
 
 class DefaultTypeTest extends munit.FunSuite:
@@ -26,7 +27,7 @@ class DefaultTypeTest extends munit.FunSuite:
 
     val (x, y) = Made.derived[OptionalParams].elems
     summon[x.Default =:= Option[Int]]
-    summon[y.Default =:= (String | Null)]
+    summon[y.Default =:= (String | Null)]: @nowarn("id=E225") // the union is the type under test
   }
 
   test("generated members have Default = NotExists") {
