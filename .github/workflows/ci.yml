@@ -42,13 +42,8 @@ jobs:
           fetch-depth: 0
       - name: Setup coursier cache
         uses: coursier/cache-action@v9.0
-      - name: Cache scala-cli/Bloop incremental build
-        uses: actions/cache@v6
-        with:
-          path: .scala-build
-          key: scala-build-jvm-${{ hashFiles('project.scala', '**/*.scala') }}
-          restore-keys: |
-            scala-build-jvm-
+      # No .scala-build cache here: scoverage writes its coverage file while compiling, so an
+      # up-to-date cached build (e.g. a PR that changes no sources) leaves nothing to report.
       - uses: VirtusLab/scala-cli-setup@v1
       - name: Run tests
         # Coverage is recorded only for production sources; tests were previously
