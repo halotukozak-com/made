@@ -139,13 +139,14 @@ enum Slot[+A]:
 
 given SingletonBranch[Slot]:
   type Failed[T] = Slot.Empty.type
-  type Wrapped[T] = Slot.Full[T]
-  def wrap[T](a: T): Slot.Full[T] = Slot.Full(a)
+  type Valued[T] = Slot.Full[T]
+  def fromValue[T](a: T): Slot.Full[T] = Slot.Full(a)
   def empty[T]: Slot.Empty.type = Slot.Empty
-  def unwrap[A](elem: Slot[A]): A = elem match
+  def value[A](elem: Slot[A]): A = elem match
     case Slot.Full(value) => value
-    case Slot.Empty => throw java.util.NoSuchElementException("unwrap on Empty")
-  def isFailed[A](elem: Slot[A]): Boolean = elem == Slot.Empty
+    case Slot.Empty => throw java.util.NoSuchElementException("value on Empty")
+  def hasValue[A](elem: Slot[A]): Boolean = elem != Slot.Empty
+  def hasError[A](elem: Slot[A]): Boolean = elem == Slot.Empty
   def error[A](elem: Slot[A]): Null = null
 
 case class Settings(@optionalParam label: Slot[String])

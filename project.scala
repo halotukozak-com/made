@@ -1,6 +1,6 @@
 //> using scala 3.9.0
 
-//> using dep com.halotukozak::commons::0.4.1
+//> using dep com.halotukozak::commons::0.5.0-RC2
 
 //> using test.dep org.scalameta::munit::1.3.6
 //> using test.dep org.scala-lang::scala3-compiler:3.9.0
