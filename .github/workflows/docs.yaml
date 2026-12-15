@@ -17,10 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -72,6 +69,16 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: 'scala-doc'
+
+  # A separate job: deploy-pages lists the run's artifacts right after they are uploaded, and in the same job that
+  # listing can still be empty ("Found 0 artifact(s)"), which fails the deploy, and a rerun then finds two artifacts.
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
