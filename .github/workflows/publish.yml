@@ -19,7 +19,7 @@ jobs:
           - platform: jvm
             args: ""
           - platform: scala-native
-            args: "--native-version 0.5.13"
+            args: "--native-version 0.5.14"
     steps:
       - uses: actions/checkout@v7
         with:

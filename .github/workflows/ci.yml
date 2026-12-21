@@ -71,7 +71,7 @@ jobs:
           - platform: scala-js
             args: "--js-version 1.23.0"
           - platform: scala-native
-            args: "--native-version 0.5.13"
+            args: "--native-version 0.5.14"
     steps:
       - uses: actions/checkout@v7
       - name: Setup coursier cache
@@ -99,7 +99,7 @@ jobs:
           - platform: scala-js
             args: "--js-version 1.23.0"
           - platform: scala-native
-            args: "--native-version 0.5.13"
+            args: "--native-version 0.5.14"
     steps:
       - uses: actions/checkout@v7
       - name: Setup coursier cache
