@@ -414,11 +414,13 @@ object Made:
     def defaultOf[E: Type](index: Int, symbol: Symbol): Maybe[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
-        .map:
-          case '{ `whenAbsent`($value: E) } => value
-          case '{ `whenAbsent`($_ : e) } =>
-            report.error(s"whenAbsent should have value with type ${Type.show[e]}")
-            '{ ??? }
+        .?> {
+          _.runtimeChecked match
+            case '{ `whenAbsent`($value: E) } => value
+            case '{ `whenAbsent`($_ : e) } =>
+              report.error(s"whenAbsent should have value with type ${Type.show[e]}")
+              '{ ??? }
+        }
 
       def fromOptionalParam: Maybe[Expr[E]] = if symbol.hasAnnotationOf[optionalParam] then emptyOf[E] else null
       def fromDefaultValue =
@@ -430,7 +432,7 @@ object Made:
               case args => ref.appliedToTypes(args)
             applied.asExprOf[E]
 
-      fromWhenAbsent.orNull[Maybe[Expr[E]]] ?: fromOptionalParam ?: fromDefaultValue
+      fromWhenAbsent ?: fromOptionalParam ?: fromDefaultValue
     }
 
     def newTFrom(args: List[Expr[?]]): Expr[T] =
