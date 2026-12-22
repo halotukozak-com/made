@@ -1,5 +1,6 @@
 package halotukozak.made
 
+import halotukozak.commons.Maybe
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
@@ -210,13 +211,13 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
 private[made] def labelTypeOf(using quotes: Quotes)(sym: quotes.reflect.Symbol, fallback: String): Type[? <: String] =
   val syms = Iterator(sym) ++ sym.allOverriddenSymbols
   val res = syms.find(_.hasAnnotationOf[name]).flatMap(_.getAnnotationOf[name])
-  stringToType(res.flatMap(extractNameArg).getOrElse(fallback))
+  stringToType(res.flatMap(annot => Option(extractNameArg(annot))).getOrElse(fallback))
 
-private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Option[String] =
+private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Maybe[String] =
   import quotes.reflect.*
-  @tailrec def loop(stack: List[Term]): Option[String] = stack match
-    case Nil => None
-    case Literal(StringConstant(s)) :: _ => Some(s)
+  @tailrec def loop(stack: List[Term]): Maybe[String] = stack match
+    case Nil => null
+    case Literal(StringConstant(s)) :: _ => s
     case Apply(fun, args) :: rest => loop(fun :: args ::: rest)
     case TypeApply(fun, _) :: rest => loop(fun :: rest)
     case _ :: rest => loop(rest)

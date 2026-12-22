@@ -5,6 +5,7 @@ import language.experimental.separationChecking
 
 import scala.annotation.{publicInBinary, Annotation}
 import scala.quoted.*
+import halotukozak.commons.{?:, collectFirstOrNull, Maybe}
 import halotukozak.commons.*
 
 extension [M <: Tuple](self: { type Metadata = M })(using inline ev: M containsOnly Meta) {
@@ -81,18 +82,18 @@ extension (es: Tuple)(using inline ev: es.type containsOnly { type Metadata <: T
 }
 
 // $COVERAGE-OFF$
-private def findAnnotationExpr[A <: Annotation: Type, M <: Tuple: Type](using quotes: Quotes): Option[Expr[A]] = {
+private def findAnnotationExpr[A <: Annotation: Type, M <: Tuple: Type](using quotes: Quotes): Maybe[Expr[A]] = {
   import quotes.reflect.*
 
   traverseTupleType(Type.of[M]).iterator
     .map(TypeRepr.of(using _))
-    .collectFirst:
+    .collectFirstOrNull:
       case AnnotatedType(_, annot) if annot.tpe <:< TypeRepr.of[A] => annot.asExprOf[A]
 }
 
 @publicInBinary private def getAnnotationImpl[A <: Annotation: Type, M <: Tuple: Type](using Quotes)
   : Expr[A | NotExists] =
-  findAnnotationExpr[A, M].getOrElse('{ NotExists })
+  findAnnotationExpr[A, M] ?: '{ NotExists }
 
 @publicInBinary private def getAllAnnotationsImpl[A <: Annotation: Type, M <: Tuple: Type](using quotes: Quotes)
   : Expr[List[A]] = {
@@ -107,7 +108,7 @@ private def findAnnotationExpr[A <: Annotation: Type, M <: Tuple: Type](using qu
 }
 
 @publicInBinary private def hasAnnotationImpl[A <: Annotation: Type, M <: Tuple: Type](using Quotes): Expr[Boolean] =
-  Expr(findAnnotationExpr[A, M].isDefined)
+  Expr(findAnnotationExpr[A, M] != null)
 
 @publicInBinary private def hasAnnotationsImpl[Es <: Tuple: Type, A <: Annotation: Type](using Quotes)
   : Expr[Tuple.Map[Es, [_] =>> Boolean]] = Expr

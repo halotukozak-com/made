@@ -9,6 +9,7 @@ import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.deriving.Mirror
 import scala.quoted.*
 import halotukozak.*
+import halotukozak.commons.{?:, collectFirstOrNull, Maybe}
 import halotukozak.commons.*
 
 /**
@@ -369,21 +370,9 @@ object Made:
     // `Default` is refined to `E` or `NotExists`, so inline code can tell statically whether a default exists.
     def fieldElemOf[E: Type, L <: String: Type, M <: Tuple: Type](
       getter: Expr[T] => Quotes ?=> Expr[E],
-      default: Option[Expr[E]],
+      default: Maybe[Expr[E]],
     ): Expr[MadeFieldElem] = default match
-      case Some(default) =>
-        '{
-          new FieldElemImpl[T, E, E](outer => ${ getter('outer) }, $default).asInstanceOf[
-            MadeFieldElem {
-              type Type = E
-              type Label = L
-              type Metadata = M
-              type OuterType = T
-              type Default = E
-            },
-          ]
-        }
-      case None =>
+      case null =>
         '{
           new FieldElemImpl[T, E, NotExists](outer => ${ getter('outer) }, NotExists).asInstanceOf[
             MadeFieldElem {
@@ -392,6 +381,18 @@ object Made:
               type Metadata = M
               type OuterType = T
               type Default = NotExists
+            },
+          ]
+        }
+      case default: Expr[E @unchecked] =>
+        '{
+          new FieldElemImpl[T, E, E](outer => ${ getter('outer) }, $default).asInstanceOf[
+            MadeFieldElem {
+              type Type = E
+              type Label = L
+              type Metadata = M
+              type OuterType = T
+              type Default = E
             },
           ]
         }
@@ -411,7 +412,7 @@ object Made:
                 Expr.summon[SingletonBranch[f]].fold(missing)(branch => '{ $branch.empty[a] }.asExprOf[E])
           case _ => missing
 
-    def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
+    def defaultOf[E: Type](index: Int, symbol: Symbol): Maybe[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
         .map:
@@ -420,9 +421,9 @@ object Made:
             report.error(s"whenAbsent should have value with type ${Type.show[e]}")
             '{ ??? }
 
-      def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam])(emptyOf[E])
+      def fromOptionalParam: Maybe[Expr[E]] = if symbol.hasAnnotationOf[optionalParam] then emptyOf[E] else null
       def fromDefaultValue =
-        tCompanion.methodMembers.collectFirst:
+        tCompanion.methodMembers.collectFirstOrNull:
           case m if m.name.startsWith("$lessinit$greater$default$" + (index + 1)) =>
             val ref = Ref(m)
             val applied = tTpe.typeArgs match
@@ -430,7 +431,7 @@ object Made:
               case args => ref.appliedToTypes(args)
             applied.asExprOf[E]
 
-      fromWhenAbsent.orElse(fromOptionalParam).orElse(fromDefaultValue)
+      fromWhenAbsent.orNull[Maybe[Expr[E]]] ?: fromOptionalParam ?: fromDefaultValue
     }
 
     def newTFrom(args: List[Expr[?]]): Expr[T] =
