@@ -10,6 +10,7 @@ jobs:
   publish:
     name: Publish (${{ matrix.platform }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     # Waits for the reviewers of the repository's `release` environment (created by sync-shared-config.yml).
     environment: release
     strategy:
@@ -26,9 +27,11 @@ jobs:
           fetch-depth: 0
       - name: Require the tagged commit on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_SHA is not on main"; exit 1; }
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
       - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
+        with:
+          add-prefetched: false
       - name: Publish
         env:
           SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
@@ -50,6 +53,7 @@ jobs:
   publish-js:
     name: Publish (scala-js)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     environment: release
     env:
       SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
@@ -63,9 +67,11 @@ jobs:
           fetch-depth: 0
       - name: Require the tagged commit on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_SHA is not on main"; exit 1; }
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
       - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
+        with:
+          add-prefetched: false
       - name: Build, assemble bundle, and upload to Central Portal
         run: |
           set -euo pipefail
