@@ -5,7 +5,6 @@ import language.experimental.separationChecking
 
 import scala.annotation.{publicInBinary, Annotation}
 import scala.quoted.*
-import halotukozak.commons.{?:, collectFirstOrNull, Maybe}
 import halotukozak.commons.*
 
 extension [M <: Tuple](self: { type Metadata = M })(using inline ev: M containsOnly Meta) {

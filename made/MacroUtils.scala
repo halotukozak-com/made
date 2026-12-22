@@ -1,9 +1,9 @@
 package halotukozak.made
 
-import halotukozak.commons.Maybe
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
+import halotukozak.commons.Maybe
 import halotukozak.*
 import halotukozak.made.annotation.{name, repeated, AnnotationAggregate, MetaAnnotation}
 
