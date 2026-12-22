@@ -19,15 +19,18 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
       - name: Setup scala-cli
         uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
+        with:
+          add-prefetched: false
       - name: Generate documentation
         env:
           REPO_NAME: ${{ github.event.repository.name }}
@@ -72,13 +75,41 @@ jobs:
 
   # A separate job: deploy-pages lists the run's artifacts right after they are uploaded, and in the same job that
   # listing can still be empty ("Found 0 artifact(s)"), which fails the deploy, and a rerun then finds two artifacts.
+      - name: Upload dependencies cache delta
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: upload-delta
+          name: docs
+
   deploy:
     needs: build
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  save-deps-cache:
+    name: Save dependencies cache
+    needs: [build]
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    # the workflows of one push save one after another, each adding to the entry of the previous one
+    concurrency:
+      group: deps-cache-save
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/deps-cache
+        with:
+          mode: save
