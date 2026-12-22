@@ -371,18 +371,6 @@ object Made:
       getter: Expr[T] => Quotes ?=> Expr[E],
       default: Maybe[Expr[E]],
     ): Expr[MadeFieldElem] = default match
-      case null =>
-        '{
-          new FieldElemImpl[T, E, NotExists](outer => ${ getter('outer) }, NotExists).asInstanceOf[
-            MadeFieldElem {
-              type Type = E
-              type Label = L
-              type Metadata = M
-              type OuterType = T
-              type Default = NotExists
-            },
-          ]
-        }
       case default: Expr[E @unchecked] =>
         '{
           new FieldElemImpl[T, E, E](outer => ${ getter('outer) }, $default).asInstanceOf[
@@ -392,6 +380,18 @@ object Made:
               type Metadata = M
               type OuterType = T
               type Default = E
+            },
+          ]
+        }
+      case null =>
+        '{
+          new FieldElemImpl[T, E, NotExists](outer => ${ getter('outer) }, NotExists).asInstanceOf[
+            MadeFieldElem {
+              type Type = E
+              type Label = L
+              type Metadata = M
+              type OuterType = T
+              type Default = NotExists
             },
           ]
         }
