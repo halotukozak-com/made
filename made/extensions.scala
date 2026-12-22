@@ -91,8 +91,10 @@ private def findAnnotationExpr[A <: Annotation: Type, M <: Tuple: Type](using qu
 }
 
 @publicInBinary private def getAnnotationImpl[A <: Annotation: Type, M <: Tuple: Type](using Quotes)
-  : Expr[A | NotExists] =
-  findAnnotationExpr[A, M] ?: '{ NotExists }
+  : Expr[A | NotExists] = {
+  val annot = findAnnotationExpr[A, M]
+  if annot != null then annot else '{ NotExists }
+}
 
 @publicInBinary private def getAllAnnotationsImpl[A <: Annotation: Type, M <: Tuple: Type](using quotes: Quotes)
   : Expr[List[A]] = {

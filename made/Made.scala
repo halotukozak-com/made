@@ -607,7 +607,7 @@ object Made:
                     val expr = fieldElemOf[fieldTpe, mirrorLabel, EmptyTuple](
                       outer =>
                         '{ $outer.asInstanceOf[scala.Product].productElement(${ Expr(index) }).asInstanceOf[fieldTpe] },
-                      None,
+                      null,
                     )
                     (exprs :+ expr, names :+ (typeToString[mirrorLabel], typeToString[mirrorLabel]))
                   case _ => wontHappen
