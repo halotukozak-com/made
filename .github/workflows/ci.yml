@@ -19,32 +19,73 @@ env:
     -O -Winfer-union -O -Wunused:all -O -Wshadow:private-shadow
 
 jobs:
-  lint:
-    name: Scalafmt
+  # downloads new dependencies once for all jobs
+  prefetch-deps:
+    name: Prefetch dependencies
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
       - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
+        with:
+          add-prefetched: false
+      # scala-cli has no resolve-only command. If this fails, the other jobs download what is missing on their own.
+      - name: Download dependencies
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          compile() { scala-cli --power compile --test . --exclude benchmark "$@"; }
+          compile --platform jvm
+          compile --platform scala-js --js-version 1.23.0
+          compile --platform scala-native --native-version 0.5.14
+      - name: Upload dependencies cache delta
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: upload-delta
+          name: prefetch
+          all-branches: true
+
+  lint:
+    name: Scalafmt
+    needs: [prefetch-deps]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
       - name: Check formatting
         # benchmark/ is a separate scala-cli build (competitor deps, JMH) —
         # excluded here even for repos without one, since --exclude is a
         # no-op glob filter when nothing matches.
         run: scala-cli --power fmt --check . --exclude benchmark
+      - name: Upload dependencies cache delta
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: upload-delta
+          name: ci-lint
 
   test:
     name: Test (jvm)
+    needs: [prefetch-deps]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
       # No .scala-build cache here: scoverage writes its coverage file while compiling, so an
       # up-to-date cached build (e.g. a PR that changes no sources) leaves nothing to report.
       - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
       - name: Run tests
         # Coverage is recorded only for production sources; tests were previously
         # measured as 100%-covered and inflated the reported number.
@@ -58,10 +99,19 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
       - name: Test documentation
         run: scala-cli --power doc . --exclude benchmark
+      - name: Upload dependencies cache delta
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: upload-delta
+          name: ci-test
 
   compile:
     name: Compile (${{ matrix.platform }})
+    needs: [prefetch-deps]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -74,24 +124,40 @@ jobs:
             args: "--native-version 0.5.14"
     steps:
       - uses: actions/checkout@v7
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
-      - name: Cache scala-cli/Bloop incremental build
-        uses: actions/cache@v6
+      - name: Restore scala-cli/Bloop incremental build
+        uses: actions/cache/restore@v6
+        id: scala-build
         with:
           path: .scala-build
           key: scala-build-${{ matrix.platform }}-${{ hashFiles('project.scala', '**/*.scala') }}
           restore-keys: |
             scala-build-${{ matrix.platform }}-
       - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
       - name: Compile
         run: scala-cli --power compile . --exclude benchmark $WALL --platform ${{ matrix.platform }} ${{ matrix.args }}
+      - name: Save scala-cli/Bloop incremental build
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.scala-build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .scala-build
+          key: scala-build-${{ matrix.platform }}-${{ hashFiles('project.scala', '**/*.scala') }}
+      - name: Upload dependencies cache delta
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: upload-delta
+          name: ci-compile-${{ matrix.platform }}
 
   # JVM is covered by the `test` job above (with coverage/docs); this just runs
   # the same suite on the other targets to catch platform-specific regressions.
   test-cross-platform:
     name: Test (${{ matrix.platform }})
+    needs: [prefetch-deps]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -102,15 +168,48 @@ jobs:
             args: "--native-version 0.5.14"
     steps:
       - uses: actions/checkout@v7
-      - name: Setup coursier cache
-        uses: coursier/cache-action@v9.0
-      - name: Cache scala-cli/Bloop incremental build
-        uses: actions/cache@v6
+      - name: Restore scala-cli/Bloop incremental build
+        uses: actions/cache/restore@v6
+        id: scala-build
         with:
           path: .scala-build
           key: scala-build-${{ matrix.platform }}-${{ hashFiles('project.scala', '**/*.scala') }}
           restore-keys: |
             scala-build-${{ matrix.platform }}-
       - uses: VirtusLab/scala-cli-setup@v1
+      - name: Restore dependencies cache
+        uses: ./.github/actions/deps-cache
       - name: Run tests
         run: scala-cli --power test . --exclude benchmark $WALL --platform ${{ matrix.platform }} ${{ matrix.args }}
+      - name: Save scala-cli/Bloop incremental build
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.scala-build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .scala-build
+          key: scala-build-${{ matrix.platform }}-${{ hashFiles('project.scala', '**/*.scala') }}
+      - name: Upload dependencies cache delta
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/deps-cache
+        with:
+          mode: upload-delta
+          name: ci-test-${{ matrix.platform }}
+
+  save-deps-cache:
+    name: Save dependencies cache
+    needs: [prefetch-deps, lint, test, compile, test-cross-platform]
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    # the workflows of one push save one after another, each adding to the entry of the previous one
+    concurrency:
+      group: deps-cache-save
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/deps-cache
+        with:
+          mode: save
