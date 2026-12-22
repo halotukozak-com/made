@@ -3,6 +3,7 @@ package halotukozak.made
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
+import halotukozak.commons.{?:, ?>, findOrNull, Maybe}
 import halotukozak.*
 import halotukozak.made.annotation.{name, repeated, AnnotationAggregate, MetaAnnotation}
 
@@ -88,7 +89,7 @@ extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
 
   def getAnnotationOf[AT <: Annotation: Type] =
     val at = quotes.reflect.TypeRepr.of[AT]
-    symbol.expandedAnnotations.find(_.tpe <:< at).map(_.asExprOf[AT])
+    symbol.expandedAnnotations.findOrNull(_.tpe <:< at).?>(_.asExprOf[AT])
 }
 
 private[made] def expandAggregates(using quotes: Quotes)(annots: List[quotes.reflect.Term]): List[quotes.reflect.Term] = {
@@ -209,14 +210,14 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
 
 private[made] def labelTypeOf(using quotes: Quotes)(sym: quotes.reflect.Symbol, fallback: String): Type[? <: String] =
   val syms = Iterator(sym) ++ sym.allOverriddenSymbols
-  val res = syms.find(_.hasAnnotationOf[name]).flatMap(_.getAnnotationOf[name])
-  stringToType(res.flatMap(extractNameArg).getOrElse(fallback))
+  val res = syms.findOrNull(_.hasAnnotationOf[name]).?>(_.getAnnotationOf[name])
+  stringToType(res.?>(extractNameArg) ?: fallback)
 
-private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Option[String] =
+private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Maybe[String] =
   import quotes.reflect.*
-  @tailrec def loop(stack: List[Term]): Option[String] = stack match
-    case Nil => None
-    case Literal(StringConstant(s)) :: _ => Some(s)
+  @tailrec def loop(stack: List[Term]): Maybe[String] = stack match
+    case Nil => null
+    case Literal(StringConstant(s)) :: _ => s
     case Apply(fun, args) :: rest => loop(fun :: args ::: rest)
     case TypeApply(fun, _) :: rest => loop(fun :: rest)
     case _ :: rest => loop(rest)

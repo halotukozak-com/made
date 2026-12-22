@@ -369,9 +369,9 @@ object Made:
     // `Default` is refined to `E` or `NotExists`, so inline code can tell statically whether a default exists.
     def fieldElemOf[E: Type, L <: String: Type, M <: Tuple: Type](
       getter: Expr[T] => Quotes ?=> Expr[E],
-      default: Option[Expr[E]],
+      default: Maybe[Expr[E]],
     ): Expr[MadeFieldElem] = default match
-      case Some(default) =>
+      case default: Expr[E @unchecked] =>
         '{
           new FieldElemImpl[T, E, E](outer => ${ getter('outer) }, $default).asInstanceOf[
             MadeFieldElem {
@@ -383,7 +383,7 @@ object Made:
             },
           ]
         }
-      case None =>
+      case null =>
         '{
           new FieldElemImpl[T, E, NotExists](outer => ${ getter('outer) }, NotExists).asInstanceOf[
             MadeFieldElem {
@@ -411,18 +411,20 @@ object Made:
                 Expr.summon[SingletonBranch[f]].fold(missing)(branch => '{ $branch.empty[a] }.asExprOf[E])
           case _ => missing
 
-    def defaultOf[E: Type](index: Int, symbol: Symbol): Option[Expr[E]] = {
+    def defaultOf[E: Type](index: Int, symbol: Symbol): Maybe[Expr[E]] = {
       def fromWhenAbsent = symbol
         .getAnnotationOf[whenAbsent[?]]
-        .map:
-          case '{ `whenAbsent`($value: E) } => value
-          case '{ `whenAbsent`($_ : e) } =>
-            report.error(s"whenAbsent should have value with type ${Type.show[e]}")
-            '{ ??? }
+        .?> {
+          _.runtimeChecked match
+            case '{ `whenAbsent`($value: E) } => value
+            case '{ `whenAbsent`($_ : e) } =>
+              report.error(s"whenAbsent should have value with type ${Type.show[e]}")
+              '{ ??? }
+        }
 
-      def fromOptionalParam = Option.when(symbol.hasAnnotationOf[optionalParam])(emptyOf[E])
+      def fromOptionalParam: Maybe[Expr[E]] = if symbol.hasAnnotationOf[optionalParam] then emptyOf[E] else null
       def fromDefaultValue =
-        tCompanion.methodMembers.collectFirst:
+        tCompanion.methodMembers.collectFirstOrNull:
           case m if m.name.startsWith("$lessinit$greater$default$" + (index + 1)) =>
             val ref = Ref(m)
             val applied = tTpe.typeArgs match
@@ -430,7 +432,7 @@ object Made:
               case args => ref.appliedToTypes(args)
             applied.asExprOf[E]
 
-      fromWhenAbsent.orElse(fromOptionalParam).orElse(fromDefaultValue)
+      fromWhenAbsent ?: fromOptionalParam ?: fromDefaultValue
     }
 
     def newTFrom(args: List[Expr[?]]): Expr[T] =
@@ -607,7 +609,7 @@ object Made:
                     val expr = fieldElemOf[fieldTpe, mirrorLabel, EmptyTuple](
                       outer =>
                         '{ $outer.asInstanceOf[scala.Product].productElement(${ Expr(index) }).asInstanceOf[fieldTpe] },
-                      None,
+                      null,
                     )
                     (exprs :+ expr, names :+ (typeToString[mirrorLabel], typeToString[mirrorLabel]))
                   case _ => wontHappen
