@@ -324,8 +324,10 @@ object Made:
     val tCompanion = tSymbol.companionModule
 
     val generatedElems = for
-      member <- (tSymbol.fieldMembers ++ tSymbol.methodMembers).distinct.sortBy(_.pos)
-      if member.hasOrInheritsAnnotationOf[generated]
+      // Filtered before sorting: synthetic members have no position, and asking for one is a `-Xcheck-macros` error.
+      member <- (tSymbol.fieldMembers ++ tSymbol.methodMembers).distinct
+        .filter(_.hasOrInheritsAnnotationOf[generated])
+        .sortBy(_.pos)
       _ = if !(member.isValDef || member.isDefDef) then
         report.errorAndAbort(
           "@generated can only be applied to vals and defs.",
