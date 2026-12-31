@@ -20,6 +20,10 @@ trait FormDefaults:
   def single(a: Int = 1): Int
   def curried(a: Int)(b: Int = a + 1): Int
 
+trait FormVarargsFirst:
+  def explicit(as: Int*)(b: Int): Int
+  def contextual(as: Int*)(using ordering: Ordering[Int]): Int
+
 trait FormNames:
   def +:(a: Int): Int
   def ++(a: Int): Int
@@ -150,3 +154,12 @@ class DoneFormsTest extends munit.FunSuite:
 
     assertEquals(service.single(), 1)
     assertEquals(service.curried(2)(), 23)
+
+  test("a varargs clause may be followed by another clause"):
+    val service: FormVarargsFirst = (
+      (args: (as: Seq[Int], b: Int)) => args.as.sum * 10 + args.b,
+      (args: (as: Seq[Int], ordering: Ordering[Int])) => args.as.max(using args.ordering),
+    ).materializeTo[FormVarargsFirst]
+
+    assertEquals(service.explicit(1, 2)(3), 33)
+    assertEquals(service.contextual(1, 3, 2), 3)

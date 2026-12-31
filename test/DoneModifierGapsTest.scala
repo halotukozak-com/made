@@ -39,20 +39,6 @@ class DoneModifierGapsTest extends munit.FunSuite:
     val messages = compile(definitions, "Done.derived[Service]: Unit", captureChecking = false)
     assert(messages.exists(_.startsWith("Cannot derive Done")), messages.mkString("\n"))
 
-  test("a varargs clause followed by another clause can be materialized".fail):
-    assertCompiles(
-      """trait Service:
-        |  def f(as: Int*)(b: Int): Int""".stripMargin,
-      "Tuple1((args: (as: Seq[Int], b: Int)) => args.b).materializeTo[Service]: Unit",
-    )
-
-  test("a varargs clause followed by a using clause can be materialized".fail):
-    assertCompiles(
-      """trait Service:
-        |  def f(as: Int*)(using o: Ordering[Int]): Int""".stripMargin,
-      "Tuple1((args: (as: Seq[Int], o: Ordering[Int])) => 1).materializeTo[Service]: Unit",
-    )
-
   test("a method with a target name can be materialized".fail):
     assertCompiles(
       """import scala.annotation.targetName
