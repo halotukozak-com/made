@@ -409,9 +409,6 @@ object Done:
     val operations =
       for
         member <- userDeclaredMembers(tTpe)
-        // A method with a default parameter value (`def op(x: Int = 5)`) gets a compiler-synthesized
-        // `op$default$1` accessor on the SAME type (even when `op` itself is abstract/deferred)
-        if !DefaultParamAccessorName.matches(member.name)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
         _ = if hasTypeParams then checkTypeParams(member, opTpe)
