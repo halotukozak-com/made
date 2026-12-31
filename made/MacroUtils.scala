@@ -275,8 +275,9 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
 
 /** An abstract member is an operation even if inaccessible, otherwise the type could not be implemented. */
 private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
-  member.name.endsWith("_=") &&
-    member.owner.fieldMember(member.name.stripSuffix("_=")).flags.is(quotes.reflect.Flags.Mutable)
+  import quotes.reflect.*
+  // the getter of a `var` is mutable too, but it is not a method
+  member.flags.is(Flags.Method) && member.flags.is(Flags.Mutable)
 
 private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*

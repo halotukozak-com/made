@@ -786,16 +786,17 @@ extension [Handlers <: Tuple](handlers: Handlers)
     // just as well as a caller-supplied literal tuple type.
     val value: Expr[Any] = '{ $handlers.productElement(${ Expr(index) }) }
     // the handler is not bound to a `val`, separation checking rejects the type it infers
-    def variable(tpe: TypeRepr): Expr[Any] = tpe.asType match
-      case '[t] =>
-        if !setter then '{ $value.asInstanceOf[Var[t]].get.apply() }
-        else
-          val assigned = valueClauses.next().collectFirst { case t: Term => t.asExprOf[t] }.getOrElse(wontHappen)
-          '{ $value.asInstanceOf[Var[t]].set.apply($assigned) }
+    def variable[T: Type]: Expr[Any] =
+      if !setter then '{ $value.asInstanceOf[Var[T]].get.apply() }
+      else
+        val assigned = valueClauses.next().collectFirst { case t: Term => t.asExprOf[T] }.getOrElse(wontHappen)
+        '{ $value.asInstanceOf[Var[T]].set.apply($assigned) }
 
     val result =
-      if setter then variable(clauses.collect { case Right(method) => method.paramTypes }.flatten.head)
-      else if member.flags.is(Flags.Mutable) then variable(resultTpe)
+      if setter || member.flags.is(Flags.Mutable) then
+        val tpe = if setter then clauses.collect { case Right(method) => method.paramTypes }.flatten.head else resultTpe
+        tpe.asType match
+          case '[t] => variable[t]
       // the leading type parameter clause has no function before it
       else applyFunction(value, if clauses.headOption.exists(_.isLeft) then clauses.tail else clauses)
     // a `'[Unit]` pattern would also match `Nothing`
