@@ -272,10 +272,12 @@ object Done:
    * resulting [[Done.Operations]] tuple. Methods with multiple parameter lists are
    * flattened into a single [[DoneOperation.InputElems]] tuple.
    *
-   * A method with type parameters becomes a [[DoneOperation.Generic]]. Higher-kinded type
-   * parameters, type parameters with bounds referring to each other or to themselves, and
-   * parameter or result types of such a method that depend on a parameter are compile errors.
-   * So are by-name parameters and type parameters that follow a parameter list, on any method.
+   * A method with type parameters becomes a [[DoneOperation.Generic]].
+   *
+   * Some signatures are not supported: higher-kinded type parameters, type parameters with bounds
+   * referring to each other or to themselves, type parameters that follow a parameter list, by-name
+   * parameters, and parameter or result types that depend on a parameter. A concrete method with such
+   * a signature is left out, an abstract one is a compile error, as `T` could not be implemented.
    *
    * Concrete private and protected members (also qualified, such as `private[pkg]`) are left
    * out. Abstract protected and qualified
@@ -334,36 +336,15 @@ object Done:
       applied.asExprOf[Out]
     }
 
-    def refuse(member: Symbol, reason: String): Nothing =
-      report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason")
-
-    def checkParamLists(member: Symbol, tpe: TypeRepr): Unit = deepRecursive:
-      tpe match
-        case MethodType(_, params, result) =>
-          if params.exists { case ByNameType(_) => true; case _ => false } then refuse(member, "has a by-name parameter")
-          checkParamLists(member, result)
-        case PolyType(_, _, _) => refuse(member, "has type parameters after its first parameter list")
-        case _ => ()
-
-    def upperBounds(member: Symbol, tpe: TypeRepr): List[TypeRepr] = tpe match
-      case poly @ PolyType(_, bounds, result) =>
-        checkParamLists(member, result)
-        bounds.foreach:
-          case TypeBounds(_, TypeLambda(_, _, _)) => refuse(member, "has a higher-kinded type parameter")
-          case bound =>
-            if refersToParam(bound, _ == poly) then
-              refuse(member, "has a type parameter whose bound refers to a type parameter of the method")
-        def dependsOnParam(tpe: TypeRepr, methods: List[TypeRepr]): Boolean = deepRecursive:
+    def upperBounds(member: Symbol, tpe: TypeRepr): List[TypeRepr] =
+      // only an abstract member gets here unsupported, a concrete one is not an operation
+      unsupportedReason(tpe) match
+        case null =>
           tpe match
-            case method @ MethodType(_, params, result) =>
-              val inner = method :: methods
-              params.exists(refersToParam(_, inner.contains)) || dependsOnParam(result, inner)
-            case other => refersToParam(other, methods.contains)
-        if dependsOnParam(result, Nil) then refuse(member, "has a type that depends on a parameter")
-        bounds.map(_.hi)
-      case other =>
-        checkParamLists(member, other)
-        Nil
+            case PolyType(_, bounds, _) => bounds.map(_.hi)
+            case _ => Nil
+        case reason =>
+          report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: abstract method ${member.name} $reason")
 
     def polymorphicHandler(member: Symbol, poly: PolyType): TypeRepr =
       val applyTpe = PolyType(poly.paramNames)(

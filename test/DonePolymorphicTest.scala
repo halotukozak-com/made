@@ -127,7 +127,7 @@ class DonePolymorphicTest extends munit.FunSuite:
         assertEquals(empty.bind(generics)[Int](), Nil)
         unit.bind(generics)[Int]((a = 1))
 
-  test("higher-kinded and self-referring type parameters are compile errors"):
+  test("abstract methods with unsupported signatures are compile errors"):
     val higherKinded = scala.compiletime.testing.typeCheckErrors(
       """
         trait X:
@@ -152,6 +152,14 @@ class DonePolymorphicTest extends munit.FunSuite:
       """,
     )
     assert(dependent.exists(_.message.contains("depends on a parameter")), dependent)
+    val monomorphicDependent = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(d: Dependency): d.T
+        Done.derived[X]
+      """,
+    )
+    assert(monomorphicDependent.exists(_.message.contains("depends on a parameter")), monomorphicDependent)
 
   test("a repeated parameter of a method with type parameters is taken as a Seq"):
     val repeated = Tuple1([A] => (args: (as: Seq[A])) => args.as.size).materializeTo[Repeated]
