@@ -267,9 +267,6 @@ object MadeElem:
   type ExtractMeta[M /* <: MadeElem */ ] <: Tuple = M match
     case MetaOf[meta] => meta
 
-  /** `ExtractLabel <: String`, so any `Tuple.Map[Es, ExtractLabel]` is all `String`s (e.g. generated-elem labels). */
-  inline given [Es <: Tuple] => (Tuple.Map[Es, ExtractLabel] containsOnly String) = containsOnly.refl
-
 object Made:
   type Of[T] = Made { type Type = T }
   type ProductOf[T] = Made.Product { type Type = T }
@@ -324,10 +321,9 @@ object Made:
     val tCompanion = tSymbol.companionModule
 
     val generatedElems = for
-      // Filtered before sorting: synthetic members have no position, and asking for one is a `-Xcheck-macros` error.
       member <- (tSymbol.fieldMembers ++ tSymbol.methodMembers).distinct
         .filter(_.hasOrInheritsAnnotationOf[generated])
-        .sortBy(_.pos)
+        .inDeclarationOrder(tSymbol)
       _ = if !(member.isValDef || member.isDefDef) then
         report.errorAndAbort(
           "@generated can only be applied to vals and defs.",

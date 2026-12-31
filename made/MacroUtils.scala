@@ -63,23 +63,56 @@ private[made] def reportOnDuplicates(labels: Seq[(label: String, original: Strin
     .foreach: (label, originals) =>
       if originals.sizeIs > 1 then report.error(s"${originals.mkString(", ")} have the same @name: $label")
 
-/** `member`'s type on `tpe`, with its type parameters replaced by `typeArgs`. */
-private[made] def memberTypeAt(
+/** The type of a parameter outside of a method signature, where `=> A` cannot be written. */
+private[made] def byNameAsThunk(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  tpe match
+    case ByNameType(underlying) =>
+      underlying.asType match
+        case '[t] => TypeRepr.of[halotukozak.made.ByName[t]]
+    case other => other
+
+// a handler takes a repeated parameter as a `Seq`
+private[made] def handlerParamType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  byNameAsThunk(tpe) match
+    case AppliedType(constructor, List(element)) if constructor.typeSymbol == defn.RepeatedParamClass =>
+      TypeRepr.of[Seq].appliedTo(element)
+    case other => other
+
+/**
+ * The clauses of `member` on `tpe` and its result type. `typeArgs` instantiates each type parameter clause,
+ * in order, so that the types that follow it refer to the returned types.
+ */
+private[made] def memberClauses(
   using quotes: Quotes,
 )(
   tpe: quotes.reflect.TypeRepr,
   member: quotes.reflect.Symbol,
-  typeArgs: List[quotes.reflect.TypeRepr],
-): quotes.reflect.TypeRepr =
+  typeArgs: quotes.reflect.PolyType => List[quotes.reflect.TypeRepr],
+): (List[Either[quotes.reflect.PolyType, quotes.reflect.MethodType]], quotes.reflect.TypeRepr) = {
   import quotes.reflect.*
-  if typeArgs.isEmpty then tpe.memberType(member).widen
-  else
-    tpe.asType match
-      // the tree is never emitted, the compiler instantiates the method type while building it
-      case '[t] =>
-        '{ null.asInstanceOf[t] }.asTerm.select(member).appliedToTypes(typeArgs).tpe.widenTermRefByName.widenByName
+  type Clauses = List[Either[PolyType, MethodType]]
 
-/** Why a member of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
+  // the term is never emitted, the compiler instantiates the types while building it
+  def instantiate(term: Term, clauses: Clauses): (Clauses, TypeRepr) =
+    term.tpe.widenTermRefByName match
+      case poly: PolyType => instantiate(term.appliedToTypes(typeArgs(poly)), Left(poly) :: clauses)
+      case method @ MethodType(names, _, _) =>
+        instantiate(term.appliedToArgs(names.map(_ => '{ ??? }.asTerm)), Right(method) :: clauses)
+      case result => (clauses.reverse, result.widenByName)
+
+  if member.paramSymss.exists(_.exists(_.isType)) then
+    tpe.asType match
+      case '[t] => instantiate('{ null.asInstanceOf[t] }.asTerm.select(member), Nil)
+  else
+    def split(tpe: TypeRepr, clauses: Clauses): (Clauses, TypeRepr) = tpe match
+      case method @ MethodType(_, _, result) => split(result, Right(method) :: clauses)
+      case result => (clauses.reverse, result)
+    split(tpe.memberType(member).widen, Nil)
+}
+
+/** Why a method of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
 private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): Maybe[String] =
   import quotes.reflect.*
   // local, as `deepRecursive` cannot call methods of a `Quotes` which is a parameter of the recursive method
@@ -114,33 +147,25 @@ private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.Ty
       case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
       // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
       case _ => true
-  def inParamLists(tpe: TypeRepr): Maybe[String] = deepRecursive:
+  def go(tpe: TypeRepr, polys: List[TypeRepr], methods: List[TypeRepr]): Maybe[String] = deepRecursive:
+    // unknown types count as referring to a parameter, so there has to be one to refer to
+    def dependsOnParam(tpe: TypeRepr): Boolean = methods.nonEmpty && refersToParam(tpe, methods.contains)
     tpe match
-      case MethodType(_, params, result) =>
-        if params.exists { case ByNameType(_) => true; case _ => false } then "has a by-name parameter"
-        else inParamLists(result)
-      case PolyType(_, _, _) => "has type parameters after its first parameter list"
-      case _ => null
-  def dependsOnParam(tpe: TypeRepr, methods: List[TypeRepr]): Boolean = deepRecursive:
-    tpe match
+      case poly @ PolyType(_, bounds, result) =>
+        val inner = poly :: polys
+        val higherKinded = bounds.exists:
+          case TypeBounds(_, TypeLambda(_, _, _)) => true
+          case _ => false
+        if higherKinded then "has a higher-kinded type parameter"
+        else if bounds.exists(refersToParam(_, inner.contains)) then
+          "has a type parameter whose bound refers to a type parameter of the method"
+        else if bounds.exists(dependsOnParam) then "has a type that depends on a parameter"
+        else go(result, inner, methods)
       case method @ MethodType(_, params, result) =>
-        val inner = method :: methods
-        params.exists(refersToParam(_, inner.contains)) || dependsOnParam(result, inner)
-      case other => methods.nonEmpty && refersToParam(other, methods.contains)
-  def inSignature(tpe: TypeRepr): Maybe[String] =
-    inParamLists(tpe) match
-      case null => if dependsOnParam(tpe, Nil) then "has a type that depends on a parameter" else null
-      case reason => reason
-  tpe match
-    case poly @ PolyType(_, bounds, result) =>
-      val higherKinded = bounds.exists:
-        case TypeBounds(_, TypeLambda(_, _, _)) => true
-        case _ => false
-      if higherKinded then "has a higher-kinded type parameter"
-      else if bounds.exists(refersToParam(_, _ == poly)) then
-        "has a type parameter whose bound refers to a type parameter of the method"
-      else inSignature(result)
-    case other => inSignature(other)
+        if params.exists(dependsOnParam) then "has a type that depends on a parameter"
+        else go(result, polys, method :: methods)
+      case other => if dependsOnParam(other) then "has a type that depends on a parameter" else null
+  go(tpe, Nil, Nil)
 
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
 
@@ -303,9 +328,11 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
       .distinct
       .filter: m =>
         (m.isDefDef || m.isValDef) && !m.isClassConstructor && !m.flags.is(Flags.Synthetic) &&
-          !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner)
+          !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner) &&
+          // the compiler does not flag default getters as synthetic
+          !DefaultParamAccessorName.matches(m.name)
       .toList
-      .sortBy(_.pos.getOrElse(Position.ofMacroExpansion))
+      .inDeclarationOrder(tpe.typeSymbol)
 }
 
 private[made] def labelTypeOf(using quotes: Quotes)(sym: quotes.reflect.Symbol, fallback: String): Type[? <: String] =
@@ -323,7 +350,11 @@ private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Maybe
     case _ :: rest => loop(rest)
   loop(annot.asTerm :: Nil)
 
-private[made] given (quotes: Quotes) => Ordering[quotes.reflect.Position] =
-  Ordering.by(pos => (pos.sourceFile.path, pos.start, pos.end))
+extension (using quotes: Quotes)(members: List[quotes.reflect.Symbol])
+  /** Parents first, then in the order the owner declares them. */
+  // not by position: symbols of a separately compiled type have none
+  private[made] def inDeclarationOrder(cls: quotes.reflect.Symbol): List[quotes.reflect.Symbol] =
+    val index = cls.typeRef.baseClasses.reverseIterator.flatMap(_.declarations).zipWithIndex.toMap
+    members.sortBy(index)
 
 // $COVERAGE-ON$

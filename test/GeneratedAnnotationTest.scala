@@ -37,6 +37,28 @@ class GeneratedAnnotationTest extends munit.FunSuite:
     assert(gLen(value) == 1)
   }
 
+  test("@generated members of a separately compiled type are in declaration order") {
+    val diags = SnippetCompiler.compileAgainst(
+      """import halotukozak.made.annotation.*
+        |final case class Generated(x: Int):
+        |  @generated def c: Int = 1
+        |  @generated def a: String = ""
+        |  @generated val b: Boolean = true
+        |  @generated def d: Char = 'd'
+        |""".stripMargin,
+      """import halotukozak.made.*
+        |@main def run(): Unit =
+        |  val mirror = Made.derived[Generated]
+        |  val c *: a *: b *: d *: EmptyTuple = mirror.generatedElems
+        |  summon[c.Label =:= "c"]: Unit
+        |  summon[a.Label =:= "a"]: Unit
+        |  summon[b.Label =:= "b"]: Unit
+        |  summon[d.Label =:= "d"]: Unit
+        |""".stripMargin,
+    )
+    assert(diags.isEmpty, diags.map(_.message).mkString("\n"))
+  }
+
   test("value class: @generated members are exposed") {
     val mirror = Made.derived[VC]
 

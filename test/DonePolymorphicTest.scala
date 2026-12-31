@@ -40,6 +40,14 @@ trait Overloaded:
 trait Sorted:
   def max[A](a: A, b: A)(using ordering: Ordering[A]): A
 
+trait Interleaved:
+  def pair(a: Int)[B](b: B): (Int, B)
+  def three[A](a: A)[B <: CharSequence](b: B)(c: A)[C](d: C): String
+  def late()[B]: List[B]
+
+class Curried:
+  def pair(a: Int)[B](b: B)(c: Int): (Int, B) = (a + c, b)
+
 class DonePolymorphicTest extends munit.FunSuite:
 
   test("materialize takes a polymorphic handler for a method with type parameters"):
@@ -161,6 +169,48 @@ class DonePolymorphicTest extends munit.FunSuite:
     )
     assert(monomorphicDependent.exists(_.message.contains("depends on a parameter")), monomorphicDependent)
 
+  test("abstract methods with types depending on a parameter are compile errors"):
+    val singletonParam = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: String)(b: a.type): Int
+        Done.derived[X]
+      """,
+    )
+    assert(singletonParam.exists(_.message.contains("depends on a parameter")), singletonParam)
+    val singletonResult = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: AnyRef): a.type
+        Done.derived[X]
+      """,
+    )
+    assert(singletonResult.exists(_.message.contains("depends on a parameter")), singletonResult)
+    val pathResult = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(d: Dependency): d.T
+        Done.derived[X]
+      """,
+    )
+    assert(pathResult.exists(_.message.contains("depends on a parameter")), pathResult)
+    val pathParam = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(d: Dependency)(t: d.T): Unit
+        Done.derived[X]
+      """,
+    )
+    assert(pathParam.exists(_.message.contains("depends on a parameter")), pathParam)
+    val usingClause = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: String)(using Ordering[a.type]): Int
+        Done.derived[X]
+      """,
+    )
+    assert(usingClause.exists(_.message.contains("depends on a parameter")), usingClause)
+
   test("a repeated parameter of a method with type parameters is taken as a Seq"):
     val repeated = Tuple1([A] => (args: (as: Seq[A])) => args.as.size).materializeTo[Repeated]
     assertEquals(repeated.count(1, 2, 3), 3)
@@ -198,38 +248,32 @@ class DonePolymorphicTest extends munit.FunSuite:
     val concrete = Tuple1([A] => (args: (a: A, others: List[A])) => args.a).materializeTo[Concrete]
     assertEquals(concrete.pick(1, List(2)), 1)
 
-  test("type parameters after a parameter list are compile errors"):
-    val afterValues = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f(a: Int)[B](b: B): B
-        Done.derived[X]
-      """,
-    )
-    assert(afterValues.exists(_.message.contains("after its first parameter list")), afterValues)
-    val interleaved = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f[A](a: A)[B](b: B): B
-        Done.derived[X]
-      """,
-    )
-    assert(interleaved.exists(_.message.contains("after its first parameter list")), interleaved)
+  test("a handler repeats the clauses of a method with type parameters after a parameter list"):
+    val interleaved = (
+      (args: (a: Int)) => [B] => (args2: (b: B)) => (args.a, args2.b),
+      [A] =>
+        (first: (a: A)) =>
+          [B <: CharSequence] =>
+            (second: (b: B, c: A)) => [C] => (third: (d: C)) => s"${first.a} ${second.b} ${second.c} ${third.d}",
+      () => [B] => () => List.empty[B],
+    ).materializeTo[Interleaved]
 
-  test("by-name parameters are compile errors"):
-    val polymorphic = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f[A](a: => A): A
-        Done.derived[X]
-      """,
-    )
-    assert(polymorphic.exists(_.message.contains("by-name")), polymorphic)
-    val monomorphic = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f(a: Int)(b: => Int): Int
-        Done.derived[X]
-      """,
-    )
-    assert(monomorphic.exists(_.message.contains("by-name")), monomorphic)
+    assertEquals(interleaved.pair(1)("b"), (1, "b"))
+    assertEquals(interleaved.three(1)("b")(2)(true), "1 b 2 true")
+    assertEquals(interleaved.late()[Int], Nil)
+
+    val done = Done.derived[Interleaved]
+    val _: 3 = null.asInstanceOf[Tuple.Size[done.Operations]]
+    val pair = done.operations(0)
+    val three = done.operations(1)
+    val late = done.operations(2)
+    assertEquals(pair.bind(interleaved)((a = 3))[String]((b = "c")), (3, "c"))
+    assertEquals(three.bind(interleaved)[Int]((a = 1))[String]((b = "b", c = 2))[Int]((d = 3)), "1 b 2 3")
+    assertEquals(late.bind(interleaved)()[Int](), Nil)
+
+  test("apply takes the arguments of all clauses, ParamLists leaves the type clauses out"):
+    Done.derived[Curried].operations match
+      case pair *: EmptyTuple =>
+        val widened: Any = pair.apply(Curried(), (1, "b", 2))
+        assertEquals(widened, (3, "b"))
+        val _: (1, 1, 1) = null.asInstanceOf[pair.ParamLists]

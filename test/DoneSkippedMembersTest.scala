@@ -24,8 +24,7 @@ trait Unsupported:
   def higherKinded[F[_]](a: F[Int]): Int = 1
   def selfBounded[A <: Comparable[A]](a: A): A = a
   def singleton[A](a: A): a.type = a
-  def interleaved(a: Int)[B](b: B): B = b
-  def byName(a: => Int): Int = a
+  def singletonOfString(a: String): a.type = a
   def dependentResult(d: Dependency): Option[d.T] = None
   def dependentParameter(d: Dependency)(t: d.T): Int = 2
 
@@ -57,7 +56,7 @@ class DoneSkippedMembersTest extends munit.FunSuite:
     val unsupported = Tuple1(() => 1).materializeTo[Unsupported]
     assertEquals(unsupported.plain, 1)
     assertEquals(unsupported.higherKinded(List(1)), 1)
-    assertEquals(unsupported.interleaved(1)("b"), "b")
+    assertEquals(unsupported.singletonOfString("b"), "b")
 
   test("types of methods declared in Java are not dependent"):
     assertEquals(labels[Appending], List("append", "append", "append"))
