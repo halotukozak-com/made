@@ -23,6 +23,10 @@ trait FormDefaults:
 trait FormVar:
   var x: Int
 
+trait FormNothing:
+  def mono(a: Int): Nothing
+  def poly[A](a: A): Nothing
+
 trait FormNames:
   def +:(a: Int): Int
   def ++(a: Int): Int
@@ -165,3 +169,12 @@ class DoneFormsTest extends munit.FunSuite:
 
     assertEquals(stored, 5)
     assertEquals(service.x, 5)
+
+  test("methods returning Nothing fail with what the handler throws"):
+    val service: FormNothing = (
+      (args: (a: Int)) => sys.error(s"mono ${args.a}"): Nothing,
+      [A] => (args: (a: A)) => sys.error(s"poly ${args.a}"): Nothing,
+    ).materializeTo[FormNothing]
+
+    assertEquals(intercept[RuntimeException](service.mono(1)).getMessage, "mono 1")
+    assertEquals(intercept[RuntimeException](service.poly("x")).getMessage, "poly x")

@@ -726,7 +726,8 @@ extension [Handlers <: Tuple](handlers: Handlers)
     // the leading type parameter clause has no function before it
     val result = applyFunction(value, if clauses.headOption.exists(_.isLeft) then clauses.tail else clauses)
     resultTpe.asType match
-      case '[Unit] => '{ $result: Unit }
+      // not a `'[Unit]` pattern: it also matches `Nothing`
+      case '[o] if resultTpe =:= TypeRepr.of[Unit] => '{ $result: Unit }
       case '[o] => '{ $result.asInstanceOf[o] }
   }
 

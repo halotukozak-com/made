@@ -33,20 +33,6 @@ class DoneKnownGapsTest extends munit.FunSuite:
     val messages = SnippetCompiler.compile(snippet(definitions, code)).map(_.message)
     assert(messages.exists(_.startsWith("Cannot derive Done")), messages.mkString("\n"))
 
-  test("a method returning Nothing can be materialized".fail):
-    assertCompiles(
-      """trait Service:
-        |  def f(a: Int): Nothing""".stripMargin,
-      """Tuple1((args: (a: Int)) => sys.error("no"): Nothing).materializeTo[Service]: Unit""",
-    )
-
-  test("a method with type parameters returning Nothing can be materialized".fail):
-    assertCompiles(
-      """trait Service:
-        |  def f[A](a: A): Nothing""".stripMargin,
-      """Tuple1([A] => (args: (a: A)) => sys.error("no"): Nothing).materializeTo[Service]: Unit""",
-    )
-
   test("a final method needs no handler".fail):
     assertCompiles(
       """trait Service:
