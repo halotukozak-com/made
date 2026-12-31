@@ -63,6 +63,51 @@ private[made] def reportOnDuplicates(labels: Seq[(label: String, original: Strin
     .foreach: (label, originals) =>
       if originals.sizeIs > 1 then report.error(s"${originals.mkString(", ")} have the same @name: $label")
 
+/** `member`'s type on `tpe`, with its type parameters replaced by `typeArgs`. */
+private[made] def memberTypeAt(
+  using quotes: Quotes,
+)(
+  tpe: quotes.reflect.TypeRepr,
+  member: quotes.reflect.Symbol,
+  typeArgs: List[quotes.reflect.TypeRepr],
+): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  if typeArgs.isEmpty then tpe.memberType(member).widen
+  else
+    tpe.asType match
+      // the tree is never emitted, the compiler instantiates the method type while building it
+      case '[t] =>
+        '{ null.asInstanceOf[t] }.asTerm.select(member).appliedToTypes(typeArgs).tpe.widenTermRefByName.widenByName
+
+/** Whether `tpe` may mention a parameter of a lambda accepted by `binder`. */
+private[made] def refersToParam(
+  using quotes: Quotes,
+)(
+  tpe: quotes.reflect.TypeRepr,
+  binder: Any => Boolean,
+): Boolean =
+  import quotes.reflect.*
+  def go(tpe: TypeRepr): Boolean = tpe match
+    case ParamRef(lambda, _) => binder(lambda)
+    case AppliedType(constructor, args) => go(constructor) || args.exists(go)
+    case AndType(left, right) => go(left) || go(right)
+    case OrType(left, right) => go(left) || go(right)
+    case TypeBounds(low, high) => go(low) || go(high)
+    case Refinement(parent, _, info) => go(parent) || go(info)
+    case AnnotatedType(underlying, _) => go(underlying)
+    case ByNameType(underlying) => go(underlying)
+    case TypeLambda(_, bounds, body) => bounds.exists(go) || go(body)
+    case MethodType(_, params, result) => params.exists(go) || go(result)
+    case TypeRef(prefix, _) => go(prefix)
+    case TermRef(prefix, _) => go(prefix)
+    case MatchType(bound, scrutinee, cases) => go(bound) || go(scrutinee) || cases.exists(go)
+    case MatchCase(pattern, body) => go(pattern) || go(body)
+    case RecursiveType(underlying) => go(underlying)
+    case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
+    // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
+    case _ => true
+  go(tpe)
+
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
 
   /**
@@ -192,7 +237,7 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
 /** An abstract member is an operation even if inaccessible, otherwise the type could not be implemented. */
 private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
-  (isAccessible(member) || member.flags.is(Flags.Deferred)) && !member.paramSymss.exists(_.exists(_.isType))
+  isAccessible(member) || member.flags.is(Flags.Deferred)
 
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
@@ -201,7 +246,7 @@ private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbo
 // val/def operations and drops that noise by owner + synthetic/artifact flags.
 extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
 
-  /** The user's members with no type parameter, which are either accessible from outside or abstract. */
+  /** The user's members which are either accessible from outside or abstract. */
   def userDeclaredMembers: List[quotes.reflect.Symbol] =
     tpe.allUserMembers.filter(isOperation(_))
 

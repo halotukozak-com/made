@@ -90,6 +90,13 @@ sealed trait DoneOperation:
   type InputElems <: Tuple
 
   /**
+   * The upper bounds of the method's type parameters, `EmptyTuple` for a member without them.
+   * [[InputElems]] and [[OutputType]] of a polymorphic method are its signature at these bounds.
+   * A polymorphic method is a [[DoneOperation.Generic]].
+   */
+  type TypeParams <: Tuple
+
+  /**
    * Per-parameter-list arities, as a tuple of singleton `Int` types. Distinguishes method shapes
    * that [[InputElems]] alone cannot:
    *   - no-parens `def f` / `val`  => `EmptyTuple` (zero param lists)
@@ -128,6 +135,8 @@ sealed trait DoneOperation:
    * Arguments in `args` correspond positionally to [[InputElems]] (multiple parameter
    * lists are flattened). Each argument is unboxed via `asInstanceOf` to its declared
    * parameter type, so supplying a value of the wrong type will fail at runtime.
+   * A polymorphic method is called with its [[TypeParams]] as type arguments, see
+   * [[DoneOperation.Generic.bind]] to choose them.
    *
    * @param outer the instance on which to invoke the member
    * @param args  the positional arguments, in [[InputElems]] order
@@ -148,6 +157,23 @@ object DoneOperation:
         case _ => o
   type ExtractInputElems[Op] <: Tuple = Op match
     case WithElems[ie] => ie
+  type WithTypeParams[TP <: Tuple] = DoneOperation { type TypeParams = TP }
+  type ExtractTypeParams[Op] <: Tuple = Op match
+    case WithTypeParams[tp] => tp
+  type WithHandler[H] = Generic { type Handler = H }
+  type ExtractHandler[Op] = Op match
+    case WithHandler[h] => h
+
+  /** An operation backed by a method with type parameters. */
+  trait Generic extends DoneOperation:
+    /**
+     * The polymorphic function type of the method, with its parameter lists flattened into one
+     * named tuple, e.g. `[A] => (args: (a: A)) => A` for `def id[A](a: A): A`.
+     */
+    type Handler
+
+    /** The method of `outer` as a polymorphic function, to call it with chosen type arguments. */
+    def bind(outer: Receiver): Handler
 
   /**
    * Mix-in providing an ergonomic `apply(outer, arg)` shortcut for operations with exactly
@@ -210,8 +236,14 @@ object Done:
    * Maps a tuple of [[DoneOperation]]s to the corresponding tuple of handler function types.
    * Each operation with no parameters maps to `() => OutputType`; each operation with
    * parameters maps to `(p1: T1, p2: T2, ...) => OutputType` (a named-tuple function).
+   * A [[DoneOperation.Generic]] maps to its polymorphic [[DoneOperation.Generic.Handler]].
    */
-  type HandlerOf[Op] = DoneOperation.ExtractInputElems[Op] match
+  // matching on the type parameters, as a match type cannot prove refinements disjoint
+  type HandlerOf[Op] = DoneOperation.ExtractTypeParams[Op] match
+    case EmptyTuple => MonomorphicHandlerOf[Op]
+    case _ *: _ => DoneOperation.ExtractHandler[Op]
+
+  type MonomorphicHandlerOf[Op] = DoneOperation.ExtractInputElems[Op] match
     case EmptyTuple => () => DoneOperation.ExtractOutput[Op]
     case _ =>
       NamedTuple[
@@ -240,8 +272,12 @@ object Done:
    * resulting [[Done.Operations]] tuple. Methods with multiple parameter lists are
    * flattened into a single [[DoneOperation.InputElems]] tuple.
    *
-   * Methods with type parameters are left out, and so are concrete private and protected
-   * members (also qualified, such as `private[pkg]`). Abstract protected and qualified
+   * A method with type parameters becomes a [[DoneOperation.Generic]]. Higher-kinded type
+   * parameters, type parameters with bounds referring to each other or to themselves, and
+   * parameter or result types of such a method that depend on a parameter are compile errors.
+   *
+   * Concrete private and protected members (also qualified, such as `private[pkg]`) are left
+   * out. Abstract protected and qualified
    * private members are included, as an implementation of `T` has to provide them, but
    * their [[DoneOperation.Receiver]] is `Nothing`, so they cannot be invoked.
    *
@@ -277,6 +313,7 @@ object Done:
     def invokeExpr[Out: Type](
       member: Symbol,
       memberTpe: TypeRepr,
+      typeArgs: List[TypeRepr],
       outer: Expr[T],
       args: Expr[Tuple],
     )(using Quotes,
@@ -290,10 +327,53 @@ object Done:
         case _ => Nil
 
       val argLists = go(memberTpe, 0)
-      val sel = outer.asTerm.select(member)
+      val selected = outer.asTerm.select(member)
+      val sel = if typeArgs.isEmpty then selected else selected.appliedToTypes(typeArgs)
       val applied = if argLists.isEmpty then sel else sel.appliedToArgss(argLists)
       applied.asExprOf[Out]
     }
+
+    def upperBounds(member: Symbol, tpe: TypeRepr): List[TypeRepr] = tpe match
+      case poly @ PolyType(_, bounds, result) =>
+        def refuse(reason: String) =
+          report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason")
+        bounds.foreach:
+          case TypeBounds(_, TypeLambda(_, _, _)) => refuse("has a higher-kinded type parameter")
+          case bound =>
+            if refersToParam(bound, _ == poly) then
+              refuse("has a type parameter whose bound refers to a type parameter of the method")
+        def dependsOnParam(tpe: TypeRepr, methods: List[TypeRepr]): Boolean = tpe match
+          case method @ MethodType(_, params, result) =>
+            val inner = method :: methods
+            params.exists(refersToParam(_, inner.contains)) || dependsOnParam(result, inner)
+          case other => refersToParam(other, methods.contains)
+        if dependsOnParam(result, Nil) then refuse("has a type that depends on a parameter")
+        bounds.map(_.hi)
+      case _ => Nil
+
+    def polymorphicHandler(member: Symbol, poly: PolyType): TypeRepr =
+      val applyTpe = PolyType(poly.paramNames)(
+        _ => poly.paramTypes.map(_.asInstanceOf[TypeBounds]),
+        applied =>
+          val tpe = memberTypeAt(tTpe, member, List.tabulate(poly.paramNames.size)(applied.param))
+          val extract(params, output) = tpe.runtimeChecked
+          val result = output match
+            case '[Unit] => TypeRepr.of[Any]
+            case '[o] => TypeRepr.of[o]
+          if params.isEmpty then MethodType(Nil)(_ => Nil, _ => result)
+          else
+            def tupleOf(types: List[TypeRepr]) = types.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
+              TypeRepr.of[*:].appliedTo(List(head, tail))
+            val names = tupleOf(params.map(param => TypeRepr.of(using param.name)))
+            val types = tupleOf(params.map(param => TypeRepr.of(using param.tpe)))
+            MethodType(List("args"))(
+              _ =>
+                (names.asType, types.asType).runtimeChecked match
+                  case ('[type n <: Tuple; n], '[type t <: Tuple; t]) => List(TypeRepr.of[NamedTuple[n, t]]),
+              _ => result,
+            ),
+      )
+      Refinement(TypeRepr.of[PolyFunction], "apply", applyTpe)
 
     val operations =
       for
@@ -302,7 +382,9 @@ object Done:
         // `op$default$1` accessor on the SAME type (even when `op` itself is abstract/deferred)
         if !DefaultParamAccessorName.matches(member.name)
         opTpe = tTpe.memberType(member).widen
-        extract(params, outputTpe) = opTpe.runtimeChecked
+        typeArgs = upperBounds(member, opTpe)
+        monoTpe = memberTypeAt(tTpe, member, typeArgs)
+        extract(params, outputTpe) = monoTpe.runtimeChecked
       yield
         val accessible = isAccessible(member)
         val receiverTpe: Type[?] = if accessible then Type.of[T] else Type.of[Nothing]
@@ -311,7 +393,8 @@ object Done:
           if !accessible then '{ throw new IllegalAccessError }
           else
             outputTpe match
-              case '[o] => invokeExpr[o](member, opTpe, outer, args)
+              case '[o] => invokeExpr[o](member, monoTpe, typeArgs, outer, args)
+        val typeParamsType: Type[? <: Tuple] = traverseTypes(typeArgs.map(_.asType))
         // Term-param symbols of the member, flattened across param lists, aligned positionally
         // with the flattened `params` from `extract`. Empty for vals / no-parens defs.
         val paramSymsFlat = member.paramSymss.flatten.filterNot(_.isType)
@@ -344,24 +427,44 @@ object Done:
               TypeRepr.of[*:].appliedTo(List(ConstantType(IntConstant(n)), acc))
             .asType
         (
-          opTpe.asType,
           labelTypeOf(member, member.name),
           metaTypeOf(member),
           outputTpe,
           Expr.ofRefinedTuple(inputElems),
           paramListsType,
           receiverTpe,
+          typeParamsType,
         ).runtimeChecked match
           case (
-                '[opTpe],
                 '[type opLabel <: String; opLabel],
                 '[type opMeta <: Tuple; opMeta],
                 '[outputTpe],
                 '{ type inputElems <: Tuple; $inputElemsExpr: inputElems },
                 '[type paramLists <: Tuple; paramLists],
                 '[type receiver <: T; receiver],
+                '[type typeParams <: Tuple; typeParams],
               ) =>
-            val operation: Expr[DoneOperation] = params match
+            def generic(poly: PolyType): Expr[DoneOperation] = polymorphicHandler(member, poly).asType match
+              case '[handler] =>
+                '{
+                  new GenericDoneOperationImpl[T, outputTpe, inputElems, handler](
+                    $inputElemsExpr,
+                    (outer, args) => ${ call('{ outer }, '{ args }).asExprOf[outputTpe] },
+                  ).asInstanceOf[
+                    DoneOperation.Generic {
+                      type Label = opLabel
+                      type Metadata = opMeta
+                      type InputElems = inputElems
+                      type TypeParams = typeParams
+                      type ParamLists = paramLists
+                      type OuterType = T
+                      type Receiver = receiver
+                      type OutputType = outputTpe
+                      type Handler = handler
+                    },
+                  ]
+                }
+            def monomorphic: Expr[DoneOperation] = params match
               case Nil =>
                 '{
                   new EmptyDoneOperationImpl[T, outputTpe](outer =>
@@ -371,6 +474,7 @@ object Done:
                       type Label = opLabel
                       type Metadata = opMeta
                       type InputElems = inputElems
+                      type TypeParams = EmptyTuple
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -388,6 +492,7 @@ object Done:
                       type Label = opLabel
                       type Metadata = opMeta
                       type InputElems = inputElems
+                      type TypeParams = EmptyTuple
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -406,6 +511,7 @@ object Done:
                       type Label = opLabel
                       type Metadata = opMeta
                       type InputElems = inputElems
+                      type TypeParams = EmptyTuple
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -413,7 +519,9 @@ object Done:
                     },
                   ]
                 }
-            operation
+            opTpe match
+              case poly: PolyType => generic(poly)
+              case _ => monomorphic
 
     (
       labelTypeOf(tSymbol, nameOf[T]),
@@ -441,7 +549,8 @@ object Done:
   "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Handlers}\n" +
     "  Expected: Done.HandlersOf[${Ops}]\n" + "Each operation needs one handler (in declaration order):\n" +
     "  • parameterless op  → () => OutType\n" +
-    "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)",
+    "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
+    "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
 )
 sealed trait ValidHandlers[Ops <: Tuple, Handlers <: Tuple]
 object ValidHandlers:
@@ -456,7 +565,8 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * Synthesizes a `Target` instance from a tuple of per-operation handlers.
    * Each handler must match the corresponding operation in [[Done.Operations]] order:
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
-   * `(p1: T1, ...) => OutputType` (named-tuple function). The handler of a `def` runs on every
+   * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
+   * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]. The handler of a `def` runs on every
    * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
    * alias encodes the precise expected type, and is checked at compile time via `=:=`.
    */
@@ -472,14 +582,6 @@ extension [Handlers <: Tuple](handlers: Handlers)
   import quotes.reflect.*
   val tTpe = TypeRepr.of[Target]
   val members = tTpe.userDeclaredMembers
-
-  // A member with no handler would stay abstract, and fail only when called.
-  tTpe.allUserMembers
-    .filter(member => member.flags.is(Flags.Deferred) && !isOperation(member))
-    .foreach: member =>
-      report.errorAndAbort(
-        s"Cannot materialize ${tTpe.show}: ${member.name} is abstract and has no operation, as it takes type parameters",
-      )
 
   val targetSymbol = tTpe.typeSymbol
   val isTrait = targetSymbol.flags.is(Flags.Trait)
@@ -514,18 +616,18 @@ extension [Handlers <: Tuple](handlers: Handlers)
 
   def flattenParamTypes(mt: TypeRepr): List[(String, TypeRepr)] = mt match
     case MethodType(pnames, pts, res) => pnames.zip(pts) ++ flattenParamTypes(res)
-    case PolyType(_, _, res) => flattenParamTypes(res)
     case _ => Nil
 
   @tailrec
   def resultOf(mt: TypeRepr): Type[?] = mt match
     case MethodType(_, _, res) => resultOf(res)
-    case PolyType(_, _, res) => resultOf(res)
     case other => other.asType
 
   def methodBody(argss: List[List[Tree]], index: Int, member: Symbol): Expr[?] = {
     val flatArgs: List[Term] = argss.flatten.collect { case t: Term => t }
-    val memberTpe = tTpe.memberType(member).widen
+    val typeArgs = argss.flatten.collect { case t: TypeTree => t.tpe }
+    val memberTpe = memberTypeAt(tTpe, member, typeArgs)
+    // a polymorphic handler erases to the same `FunctionN` as a monomorphic one, so both are cast alike
     val (paramNames, paramTpes) =
       flattenParamTypes(memberTpe).map((name, tpe) => (ConstantType(StringConstant(name)), tpe)).unzip
 
@@ -593,6 +695,23 @@ private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: I
   type OutputType = Out
   type InputElems = IE
   def apply(outer: Outer, args: Args): Out = invoke(outer, args.asInstanceOf[Tuple])
+
+private final class GenericDoneOperationImpl[Outer, Out, IE <: Tuple, H](
+  val inputElems: IE,
+  invoke: (Outer, Tuple) -> Out,
+) extends DoneOperation.Generic:
+  type OuterType = Outer
+  type Receiver = Outer
+  type OutputType = Out
+  type InputElems = IE
+  type Handler = H
+  def apply(outer: Outer, args: Args): Out = invoke(outer, args.asInstanceOf[Tuple])
+  def bind(outer: Outer): H =
+    // a polymorphic function erases to the `FunctionN` of its value parameters
+    val function =
+      if inputElems.productArity == 0 then () => invoke(outer, EmptyTuple)
+      else (args: Tuple) => invoke(outer, args)
+    function.asInstanceOf[H]
 
 private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) extends DoneOperation.EmptyApply:
   type OuterType = Outer

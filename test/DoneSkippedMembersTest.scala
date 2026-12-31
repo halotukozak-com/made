@@ -13,14 +13,6 @@ final case class Sealed(id: Long, private val secret: String):
   private def peek: String = secret
   def length: Int = peek.length
 
-class Polymorphic:
-  def plain: Int = 1
-  def pick[A](a: A): A = a
-
-trait HasAbstractGeneric:
-  def plain: Int
-  def pick[A](a: A): A
-
 class DoneSkippedMembersTest extends munit.FunSuite:
 
   inline private def labels[T]: List[String] =
@@ -36,15 +28,6 @@ class DoneSkippedMembersTest extends munit.FunSuite:
 
   test("private constructor parameters and methods of a case class are not operations"):
     assertEquals(labels[Sealed], List("id", "length"))
-
-  test("methods with type parameters are not operations"):
-    assertEquals(labels[Polymorphic], List("plain"))
-
-  test("a trait with an abstract method with no operation cannot be materialized"):
-    val errors = scala.compiletime.testing.typeCheckErrors(
-      """Tuple1(() => 1).materializeTo[HasAbstractGeneric]""",
-    )
-    assert(errors.exists(_.message.contains("pick is abstract")), errors)
 
 private type Labelled[l <: String] = DoneOperation { type Label = l }
 private type LabelOf[Op] <: String = Op match
