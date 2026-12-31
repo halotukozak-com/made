@@ -113,6 +113,12 @@ sealed trait DoneOperation:
   /** The enclosing type that declares this operation — equals [[Done.Type]] of the parent [[Done]] mirror. */
   type OuterType
 
+  /**
+   * The instances [[apply]] accepts: [[OuterType]] itself, or `Nothing` for an abstract member
+   * that is private or protected, which can be implemented but not called.
+   */
+  type Receiver <: OuterType
+
   /** The return type of the operation. */
   type OutputType
 
@@ -126,10 +132,11 @@ sealed trait DoneOperation:
    * @param outer the instance on which to invoke the member
    * @param args  the positional arguments, in [[InputElems]] order
    */
-  def apply(outer: OuterType, args: Args): OutputType
+  def apply(outer: Receiver, args: Args): OutputType
 
 object DoneOperation:
   type Of[T] = DoneOperation { type OuterType = T }
+  type Invocable[T] = DoneOperation { type OuterType = T; type Receiver = T }
   type WithOutput[O] = DoneOperation { type OutputType = O }
   type WithElems[IE <: Tuple] = DoneOperation { type InputElems = IE }
   type ExtractOf[X /* <: DoneOperation */ ] = X match
@@ -151,7 +158,7 @@ object DoneOperation:
     self: DoneOperation { type Args = Arg *: EmptyTuple } =>
     type Arg
 
-    final def apply(outer: OuterType, arg: Arg): OutputType = this.apply(outer, arg *: EmptyTuple)
+    final def apply(outer: Receiver, arg: Arg): OutputType = this.apply(outer, arg *: EmptyTuple)
 
   /**
    * Mix-in providing an ergonomic `apply(outer)` shortcut for parameterless operations.
@@ -160,7 +167,7 @@ object DoneOperation:
   trait EmptyApply extends DoneOperation:
     self: DoneOperation { type Args = EmptyTuple } =>
 
-    final def apply(outer: OuterType): OutputType = this.apply(outer, EmptyTuple)
+    final def apply(outer: Receiver): OutputType = this.apply(outer, EmptyTuple)
 
 /**
  * Element representing a single input parameter of a [[DoneOperation]].
@@ -222,7 +229,7 @@ object Done:
   extension [T](done: Done.Of[T])
     def invoke(
       op: DoneOperation { type OuterType = T },
-      target: T,
+      target: op.Receiver,
       args: op.Args,
     ): op.OutputType = op.apply(target, args)
 
@@ -232,6 +239,11 @@ object Done:
    * Each field member and declared method of `T` becomes a [[DoneOperation]] in the
    * resulting [[Done.Operations]] tuple. Methods with multiple parameter lists are
    * flattened into a single [[DoneOperation.InputElems]] tuple.
+   *
+   * Methods with type parameters are left out, and so are concrete private and protected
+   * members (also qualified, such as `private[pkg]`). Abstract protected and qualified
+   * private members are included, as an implementation of `T` has to provide them, but
+   * their [[DoneOperation.Receiver]] is `Nothing`, so they cannot be invoked.
    *
    * @see [[Done]]
    * @see [[DoneOperation]]
@@ -292,6 +304,14 @@ object Done:
         opTpe = tTpe.memberType(member).widen
         extract(params, outputTpe) = opTpe.runtimeChecked
       yield
+        val accessible = isAccessible(member)
+        val receiverTpe: Type[?] = if accessible then Type.of[T] else Type.of[Nothing]
+        def call(outer: Expr[T], args: Expr[Tuple])(using Quotes): Expr[?] =
+          // the compiler rejects a call to an inaccessible member also in generated code
+          if !accessible then '{ throw new IllegalAccessError }
+          else
+            outputTpe match
+              case '[o] => invokeExpr[o](member, opTpe, outer, args)
         // Term-param symbols of the member, flattened across param lists, aligned positionally
         // with the flattened `params` from `extract`. Empty for vals / no-parens defs.
         val paramSymsFlat = member.paramSymss.flatten.filterNot(_.isType)
@@ -330,6 +350,7 @@ object Done:
           outputTpe,
           Expr.ofRefinedTuple(inputElems),
           paramListsType,
+          receiverTpe,
         ).runtimeChecked match
           case (
                 '[opTpe],
@@ -338,12 +359,13 @@ object Done:
                 '[outputTpe],
                 '{ type inputElems <: Tuple; $inputElemsExpr: inputElems },
                 '[type paramLists <: Tuple; paramLists],
+                '[type receiver <: T; receiver],
               ) =>
             val operation: Expr[DoneOperation] = params match
               case Nil =>
                 '{
                   new EmptyDoneOperationImpl[T, outputTpe](outer =>
-                    ${ invokeExpr[outputTpe](member, opTpe, '{ outer }, '{ EmptyTuple }) },
+                    ${ call('{ outer }, '{ EmptyTuple }).asExprOf[outputTpe] },
                   ).asInstanceOf[
                     DoneOperation.EmptyApply {
                       type Label = opLabel
@@ -351,6 +373,7 @@ object Done:
                       type InputElems = inputElems
                       type ParamLists = paramLists
                       type OuterType = T
+                      type Receiver = receiver
                       type OutputType = outputTpe
                     },
                   ]
@@ -359,7 +382,7 @@ object Done:
                 '{
                   new SingleDoneOperationImpl[T, outputTpe, argT](
                     InputElemImpl.asInstanceOf[InputElem.Of[argT]] *: EmptyTuple,
-                    (outer, args) => ${ invokeExpr[outputTpe](member, opTpe, '{ outer }, '{ args }) },
+                    (outer, args) => ${ call('{ outer }, '{ args }).asExprOf[outputTpe] },
                   ).asInstanceOf[
                     DoneOperation.SingleApply {
                       type Label = opLabel
@@ -367,6 +390,7 @@ object Done:
                       type InputElems = inputElems
                       type ParamLists = paramLists
                       type OuterType = T
+                      type Receiver = receiver
                       type OutputType = outputTpe
                       type Arg = argT
                     },
@@ -376,7 +400,7 @@ object Done:
                 '{
                   new DoneOperationImpl[T, outputTpe, inputElems](
                     $inputElemsExpr,
-                    (outer, args) => ${ invokeExpr[outputTpe](member, opTpe, '{ outer }, '{ args }) },
+                    (outer, args) => ${ call('{ outer }, '{ args }).asExprOf[outputTpe] },
                   ).asInstanceOf[
                     DoneOperation {
                       type Label = opLabel
@@ -384,6 +408,7 @@ object Done:
                       type InputElems = inputElems
                       type ParamLists = paramLists
                       type OuterType = T
+                      type Receiver = receiver
                       type OutputType = outputTpe
                     },
                   ]
@@ -431,7 +456,8 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * Synthesizes a `Target` instance from a tuple of per-operation handlers.
    * Each handler must match the corresponding operation in [[Done.Operations]] order:
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
-   * `(p1: T1, ...) => OutputType` (named-tuple function). The [[Done.HandlersOf]] type
+   * `(p1: T1, ...) => OutputType` (named-tuple function). The handler of a `def` runs on every
+   * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
    * alias encodes the precise expected type, and is checked at compile time via `=:=`.
    */
   transparent inline def materializeTo[Target: Done.Of as done](using ValidHandlers[done.Operations, Handlers])
@@ -446,6 +472,15 @@ extension [Handlers <: Tuple](handlers: Handlers)
   import quotes.reflect.*
   val tTpe = TypeRepr.of[Target]
   val members = tTpe.userDeclaredMembers
+
+  // A member with no handler would stay abstract, and fail only when called.
+  tTpe.allUserMembers
+    .filter(member => member.flags.is(Flags.Deferred) && !isOperation(member))
+    .foreach: member =>
+      report.errorAndAbort(
+        s"Cannot materialize ${tTpe.show}: ${member.name} is abstract and has no operation, as it takes type parameters",
+      )
+
   val targetSymbol = tTpe.typeSymbol
   val isTrait = targetSymbol.flags.is(Flags.Trait)
 
@@ -462,8 +497,12 @@ extension [Handlers <: Tuple](handlers: Handlers)
     if isTrait then List(TypeTree.of[Object], TypeTree.of[Target])
     else List(TypeTree.of[Target])
 
-  def decls(cls: Symbol): List[Symbol] =
-    members.map(m => Symbol.newMethod(cls, m.name, tTpe.memberType(m), Flags.Override, Symbol.noSymbol))
+  // a `val` can only be overridden by a `val`
+  def decls(cls: Symbol): List[Symbol] = members.map: m =>
+    if m.isValDef && !m.flags.is(Flags.Mutable) then
+      val flags = if m.flags.is(Flags.Lazy) then Flags.Override | Flags.Lazy else Flags.Override
+      Symbol.newVal(cls, m.name, tTpe.memberType(m), flags, Symbol.noSymbol)
+    else Symbol.newMethod(cls, m.name, tTpe.memberType(m), Flags.Override, Symbol.noSymbol)
 
   val clsSym = Symbol.newClass(
     Symbol.spliceOwner,
@@ -522,11 +561,15 @@ extension [Handlers <: Tuple](handlers: Handlers)
       case _ => wontHappen
   }
 
-  val methodDefs: List[DefDef] = clsSym.declaredMethods.zipWithIndex.map:
-    case (methodSym, index) =>
-      DefDef(methodSym, argss => Some(methodBody(argss, index, members(index)).asTerm.changeOwner(methodSym)))
+  val memberDefs: List[Definition] = clsSym.declarations
+    .filterNot(_.isClassConstructor)
+    .zipWithIndex
+    .map: (sym, index) =>
+      def body(argss: List[List[Tree]]) = methodBody(argss, index, members(index)).asTerm.changeOwner(sym)
+      if sym.isValDef then ValDef(sym, Some(body(Nil)))
+      else DefDef(sym, argss => Some(body(argss)))
 
-  val clsDef = ClassDef(clsSym, parents, methodDefs)
+  val clsDef = ClassDef(clsSym, parents, memberDefs)
   val instance = Typed(
     Apply(Select(New(TypeIdent(clsSym)), clsSym.primaryConstructor), Nil),
     TypeTree.of[Target],
@@ -546,12 +589,14 @@ private final class DoneImpl[T, L <: String, M <: Tuple, Ops <: Tuple](val opera
 private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) -> Out)
   extends DoneOperation:
   type OuterType = Outer
+  type Receiver = Outer
   type OutputType = Out
   type InputElems = IE
   def apply(outer: Outer, args: Args): Out = invoke(outer, args.asInstanceOf[Tuple])
 
 private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) extends DoneOperation.EmptyApply:
   type OuterType = Outer
+  type Receiver = Outer
   type OutputType = Out
   type InputElems = EmptyTuple
   val inputElems: EmptyTuple = EmptyTuple
@@ -562,6 +607,7 @@ private final class SingleDoneOperationImpl[Outer, Out, ArgT](
   invoke: (Outer, Tuple) -> Out,
 ) extends DoneOperation.SingleApply:
   type OuterType = Outer
+  type Receiver = Outer
   type OutputType = Out
   type Arg = ArgT
   type InputElems = InputElem.Of[ArgT] *: EmptyTuple

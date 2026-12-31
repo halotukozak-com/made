@@ -12,6 +12,10 @@ trait Props:
   def magic: Int
   def message: String
 
+trait Constants:
+  val id: Int
+  lazy val eager: Int = 0
+
 class MaterializeTest extends munit.FunSuite:
 
   // --- negative: compile-time evidence checks ---
@@ -94,6 +98,21 @@ class MaterializeTest extends munit.FunSuite:
     assertEquals(v.magic, 1)
     assertEquals(v.magic, 2)
     assertEquals(v.magic, 3)
+
+  test("materialize calls the handler of a val once, when the instance is created"):
+    var count = 0
+    val handlers = (
+      () =>
+        count += 1
+        count
+      ,
+      () => 7,
+    )
+    val v: Constants = handlers.materializeTo[Constants]
+    assertEquals(count, 1)
+    assertEquals(v.id, 1)
+    assertEquals(v.id, 1)
+    assertEquals(v.eager, 7)
 
   test("materialize supports multi-param-list methods"):
     val handler = (args: (left: String, right: Int)) => args.left + args.right.toString
