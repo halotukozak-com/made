@@ -653,10 +653,17 @@ extension [Handlers <: Tuple](handlers: Handlers)
 
   // a `val` can only be overridden by a `val`
   def decls(cls: Symbol): List[Symbol] = members.map: m =>
+    // the compiler rejects `override` on the implementation of an abstract `var`
+    val ofVar = m.flags.is(Flags.Mutable) ||
+      m.name.endsWith("_=") && targetSymbol.fieldMember(m.name.stripSuffix("_=")).flags.is(Flags.Mutable)
+    val overrides = if ofVar then Flags.EmptyFlags else Flags.Override
     if m.isValDef && !m.flags.is(Flags.Mutable) then
-      val flags = if m.flags.is(Flags.Lazy) then Flags.Override | Flags.Lazy else Flags.Override
+      val flags = if m.flags.is(Flags.Lazy) then overrides | Flags.Lazy else overrides
       Symbol.newVal(cls, m.name, tTpe.memberType(m), flags, Symbol.noSymbol)
-    else Symbol.newMethod(cls, m.name, tTpe.memberType(m), Flags.Override, Symbol.noSymbol)
+    else
+      // the getter of a `var` is a parameterless method, not a value of its type
+      val tpe = if m.isValDef then ByNameType(tTpe.memberType(m)) else tTpe.memberType(m)
+      Symbol.newMethod(cls, m.name, tpe, overrides, Symbol.noSymbol)
 
   val clsSym = Symbol.newClass(
     Symbol.spliceOwner,
