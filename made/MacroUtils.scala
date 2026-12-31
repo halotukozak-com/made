@@ -72,6 +72,14 @@ private[made] def byNameAsThunk(using quotes: Quotes)(tpe: quotes.reflect.TypeRe
         case '[t] => TypeRepr.of[halotukozak.made.ByName[t]]
     case other => other
 
+// a handler takes a repeated parameter as a `Seq`
+private[made] def handlerParamType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  byNameAsThunk(tpe) match
+    case AppliedType(constructor, List(element)) if constructor.typeSymbol == defn.RepeatedParamClass =>
+      TypeRepr.of[Seq].appliedTo(element)
+    case other => other
+
 /**
  * The clauses of `member` on `tpe` and its result type. `typeArgs` instantiates each type parameter clause,
  * in order, so that the types that follow it refer to the returned types.
