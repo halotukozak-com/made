@@ -52,81 +52,105 @@ class DoneKnownGapsTest extends munit.FunSuite:
 
   test("a method with a default parameter value can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  def f(a: Int = 1): Int",
+      """trait Service:
+        |  def f(a: Int = 1): Int""".stripMargin,
       "Tuple1((args: (a: Int)) => args.a).materializeTo[Service]: Unit",
     )
 
   test("an abstract var can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  var x: Int",
+      """trait Service:
+        |  var x: Int""".stripMargin,
       "(() => 1, (args: (`x$1`: Int)) => ()).materializeTo[Service]: Unit",
     )
 
   test("a method returning Nothing can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  def f(a: Int): Nothing",
-      "Tuple1((args: (a: Int)) => sys.error(\"no\"): Nothing).materializeTo[Service]: Unit",
+      """trait Service:
+        |  def f(a: Int): Nothing""".stripMargin,
+      """Tuple1((args: (a: Int)) => sys.error("no"): Nothing).materializeTo[Service]: Unit""",
     )
 
   test("a method with type parameters returning Nothing can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  def f[A](a: A): Nothing",
-      "Tuple1([A] => (args: (a: A)) => sys.error(\"no\"): Nothing).materializeTo[Service]: Unit",
+      """trait Service:
+        |  def f[A](a: A): Nothing""".stripMargin,
+      """Tuple1([A] => (args: (a: A)) => sys.error("no"): Nothing).materializeTo[Service]: Unit""",
     )
 
   test("a final method needs no handler".fail):
     assertCompiles(
-      "trait Service:\n  def a: Int\n  final def b: Int = 1",
+      """trait Service:
+        |  def a: Int
+        |  final def b: Int = 1""".stripMargin,
       "Tuple1(() => 2).materializeTo[Service]: Unit",
     )
 
   test("a concrete given needs no handler".fail):
     assertCompiles(
-      "trait Service:\n  def a: Int\n  given ord: Ordering[Int] = Ordering.Int",
+      """trait Service:
+        |  def a: Int
+        |  given ord: Ordering[Int] = Ordering.Int""".stripMargin,
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
   test("an extension method can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  extension (s: String) def shout: String",
+      """trait Service:
+        |  extension (s: String) def shout: String""".stripMargin,
       "Tuple1((args: (s: String)) => args.s.toUpperCase.nn).materializeTo[Service]: Unit",
     )
 
   test("a type with an abstract type member can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  type Out\n  def f(a: Int): Out",
+      """trait Service:
+        |  type Out
+        |  def f(a: Int): Out""".stripMargin,
       "Tuple1((args: (a: Int)) => ???).materializeTo[Service]: Unit",
     )
 
   test("a method returning this.type can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  def f: this.type",
+      """trait Service:
+        |  def f: this.type""".stripMargin,
       "Tuple1(() => ???).materializeTo[Service]: Unit",
     )
 
   test("a trait with a self type can be materialized".fail):
     assertCompiles(
-      "trait Service:\n  this: Serializable =>\n  def f: Int",
+      """trait Service:
+        |  this: Serializable =>
+        |  def f: Int""".stripMargin,
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
   test("a method with more than 22 parameters can be materialized".fail):
     val params = (1 to 23).map(i => s"a$i: Int").mkString(", ")
     assertCompiles(
-      s"trait Service:\n  def f($params): Int",
+      s"""trait Service:
+         |  def f($params): Int""".stripMargin,
       s"Tuple1((args: ($params)) => args.a23).materializeTo[Service]: Unit",
     )
 
   test("a dependent result type of a method without type parameters is refused with a reason".fail):
-    assertRefused("trait Service:\n  def f(a: AnyRef): a.type", "Done.derived[Service]: Unit")
+    assertRefused(
+      """trait Service:
+        |  def f(a: AnyRef): a.type""".stripMargin,
+      "Done.derived[Service]: Unit",
+    )
 
   test("an AnyKind type parameter is refused with a reason".fail):
-    assertRefused("trait Service:\n  def f[A <: AnyKind]: Int", "Done.derived[Service]: Unit")
+    assertRefused(
+      """trait Service:
+        |  def f[A <: AnyKind]: Int""".stripMargin,
+      "Done.derived[Service]: Unit",
+    )
 
   // a limitation of the compiler rather than of `Done`
   test("a polymorphic handler can call a polymorphic function it takes".fail):
     assertCompiles(
-      "trait Service:\n  def f[A](g: [B] => B => B, a: A): A",
+      """trait Service:
+        |  def f[A](g: [B] => B => B, a: A): A""".stripMargin,
       "Tuple1([A] => (args: (g: [B] => B => B, a: A)) => args.g(args.a)).materializeTo[Service]: Unit",
     )
 
