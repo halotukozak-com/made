@@ -4,7 +4,7 @@ package example.fromMap
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
-import halotukozak.commons.toArrayOf
+import halotukozak.commons.to
 
 trait FromMap[T]:
   def fromMap(map: Map[String, Any]): T
@@ -15,7 +15,7 @@ object FromMap:
     case _ => compiletime.error("Cannot derive FromMap")
 
   inline private def derivedProduct[T](using m: Made.ProductOf[T]): FromMap[T] = { source =>
-    val labels = compiletime.constValueTuple[m.ElemLabels].toArrayOf[String]
+    val labels = compiletime.constValueTuple[m.ElemLabels].to(Array)
     val elems = m.elems.toList.asInstanceOf[List[MadeFieldElem]]
 
     val values = labels
