@@ -3,7 +3,7 @@ package halotukozak.made
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
-import halotukozak.commons.{?:, ?>, findOrNull, Maybe}
+import halotukozak.commons.{?:, ?>, deepRecursive, findOrNull, Maybe}
 import halotukozak.*
 import halotukozak.made.annotation.{name, repeated, AnnotationAggregate, MetaAnnotation}
 
@@ -87,25 +87,26 @@ private[made] def refersToParam(
   binder: Any => Boolean,
 ): Boolean =
   import quotes.reflect.*
-  def go(tpe: TypeRepr): Boolean = tpe match
-    case ParamRef(lambda, _) => binder(lambda)
-    case AppliedType(constructor, args) => go(constructor) || args.exists(go)
-    case AndType(left, right) => go(left) || go(right)
-    case OrType(left, right) => go(left) || go(right)
-    case TypeBounds(low, high) => go(low) || go(high)
-    case Refinement(parent, _, info) => go(parent) || go(info)
-    case AnnotatedType(underlying, _) => go(underlying)
-    case ByNameType(underlying) => go(underlying)
-    case TypeLambda(_, bounds, body) => bounds.exists(go) || go(body)
-    case MethodType(_, params, result) => params.exists(go) || go(result)
-    case TypeRef(prefix, _) => go(prefix)
-    case TermRef(prefix, _) => go(prefix)
-    case MatchType(bound, scrutinee, cases) => go(bound) || go(scrutinee) || cases.exists(go)
-    case MatchCase(pattern, body) => go(pattern) || go(body)
-    case RecursiveType(underlying) => go(underlying)
-    case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
-    // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
-    case _ => true
+  def go(tpe: TypeRepr): Boolean = deepRecursive:
+    tpe match
+      case ParamRef(lambda, _) => binder(lambda)
+      case AppliedType(constructor, args) => go(constructor) || args.map(go).contains(true)
+      case AndType(left, right) => go(left) || go(right)
+      case OrType(left, right) => go(left) || go(right)
+      case TypeBounds(low, high) => go(low) || go(high)
+      case Refinement(parent, _, info) => go(parent) || go(info)
+      case AnnotatedType(underlying, _) => go(underlying)
+      case ByNameType(underlying) => go(underlying)
+      case TypeLambda(_, bounds, body) => bounds.map(go).contains(true) || go(body)
+      case MethodType(_, params, result) => params.map(go).contains(true) || go(result)
+      case TypeRef(prefix, _) => go(prefix)
+      case TermRef(prefix, _) => go(prefix)
+      case MatchType(bound, scrutinee, cases) => go(bound) || go(scrutinee) || cases.map(go).contains(true)
+      case MatchCase(pattern, body) => go(pattern) || go(body)
+      case RecursiveType(underlying) => go(underlying)
+      case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
+      // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
+      case _ => true
   go(tpe)
 
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {

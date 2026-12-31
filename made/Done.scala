@@ -342,11 +342,12 @@ object Done:
           case bound =>
             if refersToParam(bound, _ == poly) then
               refuse("has a type parameter whose bound refers to a type parameter of the method")
-        def dependsOnParam(tpe: TypeRepr, methods: List[TypeRepr]): Boolean = tpe match
-          case method @ MethodType(_, params, result) =>
-            val inner = method :: methods
-            params.exists(refersToParam(_, inner.contains)) || dependsOnParam(result, inner)
-          case other => refersToParam(other, methods.contains)
+        def dependsOnParam(tpe: TypeRepr, methods: List[TypeRepr]): Boolean = deepRecursive:
+          tpe match
+            case method @ MethodType(_, params, result) =>
+              val inner = method :: methods
+              params.exists(refersToParam(_, inner.contains)) || dependsOnParam(result, inner)
+            case other => refersToParam(other, methods.contains)
         if dependsOnParam(result, Nil) then refuse("has a type that depends on a parameter")
         bounds.map(_.hi)
       case _ => Nil
