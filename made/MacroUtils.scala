@@ -95,6 +95,7 @@ private[made] def refersToParam(
       case OrType(left, right) => go(left) || go(right)
       case TypeBounds(low, high) => go(low) || go(high)
       case Refinement(parent, _, info) => go(parent) || go(info)
+      case PolyType(_, bounds, result) => bounds.map(go).contains(true) || go(result)
       case AnnotatedType(underlying, _) => go(underlying)
       case ByNameType(underlying) => go(underlying)
       case TypeLambda(_, bounds, body) => bounds.map(go).contains(true) || go(body)

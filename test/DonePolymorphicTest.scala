@@ -23,6 +23,23 @@ trait Guarded:
 trait Holder[T]:
   def keep[A >: T](a: A): A
 
+trait Repeated:
+  def count[A](as: A*): Int
+
+trait PolymorphicValues:
+  def first[A](f: [B] => B => B, a: A): A
+  def identityFor[A](a: A): [B] => B => B
+
+trait Mapper[T]:
+  def map[B](f: T => B): B
+
+trait Overloaded:
+  def show[A](a: A): String
+  def show[A](a: A, b: A): String
+
+trait Sorted:
+  def max[A](a: A, b: A)(using ordering: Ordering[A]): A
+
 class DonePolymorphicTest extends munit.FunSuite:
 
   test("materialize takes a polymorphic handler for a method with type parameters"):
@@ -135,3 +152,76 @@ class DonePolymorphicTest extends munit.FunSuite:
       """,
     )
     assert(dependent.exists(_.message.contains("depends on a parameter")), dependent)
+
+  test("a repeated parameter of a method with type parameters is taken as a Seq"):
+    val repeated = Tuple1([A] => (args: (as: Seq[A])) => args.as.size).materializeTo[Repeated]
+    assertEquals(repeated.count(1, 2, 3), 3)
+    assertEquals(repeated.count[String](), 0)
+    Done.derived[Repeated].operations match
+      case count *: EmptyTuple => assertEquals(count.bind(repeated)[Int]((as = Seq(1, 2))), 2)
+
+  test("parameters and results may be polymorphic functions"):
+    // the handler does not call `args.f`: the compiler fails to type that call in a polymorphic lambda
+    val values = (
+      [A] => (args: (f: [B] => B => B, a: A)) => args.a,
+      [A] => (args: (a: A)) => [B] => (b: B) => b,
+    ).materializeTo[PolymorphicValues]
+    assertEquals(values.first([B] => (b: B) => b, 1), 1)
+    assertEquals(values.identityFor("a")[Int](2), 2)
+
+  test("a parameter type may use the type parameter of the trait"):
+    val mapper = Tuple1([B] => (args: (f: Int => B)) => args.f(1)).materializeTo[Mapper[Int]]
+    assertEquals(mapper.map(_ + 1), 2)
+
+  test("overloaded methods with type parameters take their own handlers"):
+    val overloaded = (
+      [A] => (args: (a: A)) => s"${args.a}",
+      [A] => (args: (a: A, b: A)) => s"${args.a} ${args.b}",
+    ).materializeTo[Overloaded]
+    assertEquals(overloaded.show(1), "1")
+    assertEquals(overloaded.show(1, 2), "1 2")
+
+  test("a using parameter is passed to the handler"):
+    val sorted = Tuple1([A] => (args: (a: A, b: A, ordering: Ordering[A])) => args.ordering.max(args.a, args.b))
+      .materializeTo[Sorted]
+    assertEquals(sorted.max(1, 2), 2)
+
+  test("a concrete method with type parameters is overridden by its handler"):
+    val concrete = Tuple1([A] => (args: (a: A, others: List[A])) => args.a).materializeTo[Concrete]
+    assertEquals(concrete.pick(1, List(2)), 1)
+
+  test("type parameters after a parameter list are compile errors"):
+    val afterValues = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: Int)[B](b: B): B
+        Done.derived[X]
+      """,
+    )
+    assert(afterValues.exists(_.message.contains("after its first parameter list")), afterValues)
+    val interleaved = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f[A](a: A)[B](b: B): B
+        Done.derived[X]
+      """,
+    )
+    assert(interleaved.exists(_.message.contains("after its first parameter list")), interleaved)
+
+  test("by-name parameters are compile errors"):
+    val polymorphic = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f[A](a: => A): A
+        Done.derived[X]
+      """,
+    )
+    assert(polymorphic.exists(_.message.contains("by-name")), polymorphic)
+    val monomorphic = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: Int)(b: => Int): Int
+        Done.derived[X]
+      """,
+    )
+    assert(monomorphic.exists(_.message.contains("by-name")), monomorphic)
