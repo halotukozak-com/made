@@ -730,9 +730,11 @@ extension [Handlers <: Tuple](handlers: Handlers)
     val value: Expr[Any] = '{ $handlers.productElement(${ Expr(index) }) }
     // the leading type parameter clause has no function before it
     val result = applyFunction(value, if clauses.headOption.exists(_.isLeft) then clauses.tail else clauses)
-    resultTpe.asType match
-      case '[Unit] => '{ $result: Unit }
-      case '[o] => '{ $result.asInstanceOf[o] }
+    // a `'[Unit]` pattern would also match `Nothing`
+    if resultTpe =:= TypeRepr.of[Unit] then '{ $result: Unit }
+    else
+      resultTpe.asType match
+        case '[o] => '{ $result.asInstanceOf[o] }
   }
 
   val memberDefs: List[Definition] = clsSym.declarations
