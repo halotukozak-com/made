@@ -16,6 +16,10 @@ trait FormParams:
   def singleton[A <: Singleton](a: A): A
   def wildcard(a: List[?]): Int
 
+trait FormDefaults:
+  def single(a: Int = 1): Int
+  def curried(a: Int)(b: Int = a + 1): Int
+
 trait FormNames:
   def +:(a: Int): Int
   def ++(a: Int): Int
@@ -137,3 +141,12 @@ class DoneFormsTest extends munit.FunSuite:
     val handler = new (((a: Int)) => Ordering[Int] ?=> Int):
       def apply(args: (a: Int)): Ordering[Int] ?=> Int = args.a
     assertEquals(Tuple1(handler).materializeTo[FormContextResult].f(1), 1)
+
+  test("a method with default parameter values passes them to the handler"):
+    val service: FormDefaults = (
+      (args: (a: Int)) => args.a,
+      (args: (a: Int, b: Int)) => args.a * 10 + args.b,
+    ).materializeTo[FormDefaults]
+
+    assertEquals(service.single(), 1)
+    assertEquals(service.curried(2)(), 23)

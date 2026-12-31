@@ -296,7 +296,9 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
       .distinct
       .filter: m =>
         (m.isDefDef || m.isValDef) && !m.isClassConstructor && !m.flags.is(Flags.Synthetic) &&
-          !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner)
+          !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner) &&
+          // the compiler does not flag default getters as synthetic
+          !DefaultParamAccessorName.matches(m.name)
       .toList
       .inDeclarationOrder(tpe.typeSymbol)
 }
