@@ -640,6 +640,13 @@ extension [Handlers <: Tuple](handlers: Handlers)
         s"Cannot materialize ${tTpe.show}: class has constructor parameters (${ctorParams.map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
       )
 
+  // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
+  val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
+  members
+    .find(_.hasAnnotation(targetName))
+    .foreach: member =>
+      report.errorAndAbort(s"Cannot materialize ${tTpe.show}: method ${member.name} has a @targetName")
+
   val parents =
     if isTrait then List(TypeTree.of[Object], TypeTree.of[Target])
     else List(TypeTree.of[Target])

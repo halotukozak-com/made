@@ -39,14 +39,6 @@ class DoneModifierGapsTest extends munit.FunSuite:
     val messages = compile(definitions, "Done.derived[Service]: Unit", captureChecking = false)
     assert(messages.exists(_.startsWith("Cannot derive Done")), messages.mkString("\n"))
 
-  test("a method with a target name can be materialized".fail):
-    assertCompiles(
-      """import scala.annotation.targetName
-        |trait Service:
-        |  @targetName("plus") def +(a: Int): Int""".stripMargin,
-      "Tuple1((args: (a: Int)) => args.a).materializeTo[Service]: Unit",
-    )
-
   test("an impure function parameter can be materialized under capture checking".fail):
     assertCompiles(
       """trait Service:
