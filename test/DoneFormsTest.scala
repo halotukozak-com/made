@@ -3,6 +3,8 @@ package halotukozak.made
 // capture and separation checking are off here: `Tuple.Map` over `op.InputElems` does not reduce
 // https://github.com/halotukozak-com/made/issues/220
 
+import scala.annotation.targetName
+
 trait FormParams:
   def varargs(as: Int*): Int
   def varargsAfter(a: Int)(bs: String*): Int
@@ -23,6 +25,9 @@ trait FormDefaults:
 trait FormVarargsFirst:
   def explicit(as: Int*)(b: Int): Int
   def contextual(as: Int*)(using ordering: Ordering[Int]): Int
+
+trait FormTargetName:
+  @targetName("plus") def +(a: Int): Int
 
 trait FormNames:
   def +:(a: Int): Int
@@ -163,3 +168,11 @@ class DoneFormsTest extends munit.FunSuite:
 
     assertEquals(service.explicit(1, 2)(3), 33)
     assertEquals(service.contextual(1, 3, 2), 3)
+
+  test("a method with a target name is mirrored but refused by materializeTo"):
+    val done = Done.derived[FormTargetName]
+    summon[Tuple1["+"] =:= Tuple1[Tuple.Head[done.Operations]#Label]]
+
+    val errors = compileErrors("Tuple1((args: (a: Int)) => args.a).materializeTo[FormTargetName]")
+
+    assert(errors.contains("method + has a @targetName"), errors)
