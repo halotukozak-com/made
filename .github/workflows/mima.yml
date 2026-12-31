@@ -69,6 +69,8 @@ jobs:
             base_sha=$(git rev-parse HEAD^1)
             baseline_label="main@${base_sha:0:7}"
             echo "Baseline: $baseline_label (does this PR itself introduce a new incompatibility?)"
+            # Self-hosted runners keep the clone, but not RUNNER_TEMP, between jobs.
+            git worktree prune
             git worktree add --detach --quiet "$RUNNER_TEMP/old-src" "$base_sha"
             scala-cli --power package "$RUNNER_TEMP/old-src" --exclude benchmark --library -o "$RUNNER_TEMP/old.jar" --force
             old_jar="$RUNNER_TEMP/old.jar"
