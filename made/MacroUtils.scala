@@ -270,10 +270,6 @@ private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbo
   import quotes.reflect.*
   isAccessible(member) || member.flags.is(Flags.Deferred)
 
-// the compiler does not flag these as synthetic
-private def isDefaultGetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
-  member.name.contains("$default$")
-
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
 // `Product`/`Equals`/`Enum` surface on case classes and enums: hashCode, equals, ==, canEqual,
@@ -300,7 +296,9 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
       .distinct
       .filter: m =>
         (m.isDefDef || m.isValDef) && !m.isClassConstructor && !m.flags.is(Flags.Synthetic) &&
-          !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner) && !isDefaultGetter(m)
+          !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner) &&
+          // the compiler does not flag default getters as synthetic
+          !DefaultParamAccessorName.matches(m.name)
       .toList
       .inDeclarationOrder(tpe.typeSymbol)
 }
