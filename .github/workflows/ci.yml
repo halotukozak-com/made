@@ -100,7 +100,9 @@ jobs:
         with:
           fail_ci_if_error: false
           files: .scoverage/report/cobertura.xml
-          use_oidc: true
+          # alpaca and made upload with their repository token: Codecov rejects their OIDC uploads.
+          use_oidc: ${{ github.event.repository.name != 'alpaca' && github.event.repository.name != 'made' }}
+          token: ${{ secrets.CODECOV_TOKEN }}
       - name: Test documentation
         run: scala-cli --power doc . --exclude benchmark
       - name: Upload dependencies cache delta
