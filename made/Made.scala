@@ -267,9 +267,6 @@ object MadeElem:
   type ExtractMeta[M /* <: MadeElem */ ] <: Tuple = M match
     case MetaOf[meta] => meta
 
-  /** `ExtractLabel <: String`, so any `Tuple.Map[Es, ExtractLabel]` is all `String`s (e.g. generated-elem labels). */
-  inline given [Es <: Tuple] => (Tuple.Map[Es, ExtractLabel] containsOnly String) = containsOnly.refl
-
 object Made:
   type Of[T] = Made { type Type = T }
   type ProductOf[T] = Made.Product { type Type = T }
