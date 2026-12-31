@@ -3,7 +3,7 @@ package halotukozak.made
 import language.experimental.captureChecking
 import language.experimental.separationChecking
 
-import halotukozak.commons.{?:, ?>, findOrNull, Maybe}
+import halotukozak.commons.{?:, ?>, deepRecursive, findOrNull, Maybe}
 import halotukozak.*
 import halotukozak.made.annotation.{name, repeated, AnnotationAggregate, MetaAnnotation}
 
@@ -62,6 +62,57 @@ private[made] def reportOnDuplicates(labels: Seq[(label: String, original: Strin
     .groupMap(_.label)(_.original)
     .foreach: (label, originals) =>
       if originals.sizeIs > 1 then report.error(s"${originals.mkString(", ")} have the same @name: $label")
+
+/** `member`'s type on `tpe`, with its type parameters replaced by `typeArgs`. */
+private[made] def memberTypeAt(
+  using quotes: Quotes,
+)(
+  tpe: quotes.reflect.TypeRepr,
+  member: quotes.reflect.Symbol,
+  typeArgs: List[quotes.reflect.TypeRepr],
+): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  if typeArgs.isEmpty then tpe.memberType(member).widen
+  else
+    tpe.asType match
+      // the tree is never emitted, the compiler instantiates the method type while building it
+      case '[t] =>
+        '{ null.asInstanceOf[t] }.asTerm.select(member).appliedToTypes(typeArgs).tpe.widenTermRefByName.widenByName
+
+/** Whether `tpe` may mention a parameter of a lambda accepted by `binder`. */
+private[made] def refersToParam(
+  using quotes: Quotes,
+)(
+  tpe: quotes.reflect.TypeRepr,
+  binder: Any => Boolean,
+): Boolean = deepRecursive:
+  import quotes.reflect.*
+  tpe match
+    case ParamRef(lambda, _) => binder(lambda)
+    case AppliedType(constructor, args) =>
+      refersToParam(constructor, binder) || args.map(refersToParam(_, binder)).contains(true)
+    case AndType(left, right) => refersToParam(left, binder) || refersToParam(right, binder)
+    case OrType(left, right) => refersToParam(left, binder) || refersToParam(right, binder)
+    case TypeBounds(low, high) => refersToParam(low, binder) || refersToParam(high, binder)
+    case Refinement(parent, _, info) => refersToParam(parent, binder) || refersToParam(info, binder)
+    case PolyType(_, bounds, result) =>
+      bounds.map(refersToParam(_, binder)).contains(true) || refersToParam(result, binder)
+    case AnnotatedType(underlying, _) => refersToParam(underlying, binder)
+    case ByNameType(underlying) => refersToParam(underlying, binder)
+    case TypeLambda(_, bounds, body) =>
+      bounds.map(refersToParam(_, binder)).contains(true) || refersToParam(body, binder)
+    case MethodType(_, params, result) =>
+      params.map(refersToParam(_, binder)).contains(true) || refersToParam(result, binder)
+    case TypeRef(prefix, _) => refersToParam(prefix, binder)
+    case TermRef(prefix, _) => refersToParam(prefix, binder)
+    case MatchType(bound, scrutinee, cases) =>
+      refersToParam(bound, binder) || refersToParam(scrutinee, binder) ||
+      cases.map(refersToParam(_, binder)).contains(true)
+    case MatchCase(pattern, body) => refersToParam(pattern, binder) || refersToParam(body, binder)
+    case RecursiveType(underlying) => refersToParam(underlying, binder)
+    case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
+    // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
+    case _ => true
 
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
 
@@ -192,7 +243,7 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
 /** An abstract member is an operation even if inaccessible, otherwise the type could not be implemented. */
 private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
-  (isAccessible(member) || member.flags.is(Flags.Deferred)) && !member.paramSymss.exists(_.exists(_.isType))
+  isAccessible(member) || member.flags.is(Flags.Deferred)
 
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
@@ -201,7 +252,7 @@ private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbo
 // val/def operations and drops that noise by owner + synthetic/artifact flags.
 extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
 
-  /** The user's members with no type parameter, which are either accessible from outside or abstract. */
+  /** The user's members which are either accessible from outside or abstract. */
   def userDeclaredMembers: List[quotes.reflect.Symbol] =
     tpe.allUserMembers.filter(isOperation(_))
 
