@@ -33,23 +33,6 @@ class DoneKnownGapsTest extends munit.FunSuite:
     val messages = SnippetCompiler.compile(snippet(definitions, code)).map(_.message)
     assert(messages.exists(_.startsWith("Cannot derive Done")), messages.mkString("\n"))
 
-  test("operations of a separately compiled type are in declaration order".fail):
-    assertClean(
-      SnippetCompiler.compileAgainst(
-        """trait Service:
-          |  def a: Int
-          |  def b(x: Int): String
-          |  val c: Boolean
-          |  def d(x: Int): Char
-          |  def e: Long
-          |""".stripMargin,
-        snippet(
-          "",
-          """(() => 1, (args: (x: Int)) => "b", () => true, (args: (x: Int)) => 'd', () => 1L).materializeTo[Service]: Unit""",
-        ),
-      ),
-    )
-
   test("a method with a default parameter value can be materialized".fail):
     assertCompiles(
       """trait Service:

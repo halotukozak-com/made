@@ -298,7 +298,7 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
         (m.isDefDef || m.isValDef) && !m.isClassConstructor && !m.flags.is(Flags.Synthetic) &&
           !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner)
       .toList
-      .sortBy(_.pos.getOrElse(Position.ofMacroExpansion))
+      .inDeclarationOrder(tpe.typeSymbol)
 }
 
 private[made] def labelTypeOf(using quotes: Quotes)(sym: quotes.reflect.Symbol, fallback: String): Type[? <: String] =
@@ -316,7 +316,11 @@ private[made] def extractNameArg(using quotes: Quotes)(annot: Expr[name]): Maybe
     case _ :: rest => loop(rest)
   loop(annot.asTerm :: Nil)
 
-private[made] given (quotes: Quotes) => Ordering[quotes.reflect.Position] =
-  Ordering.by(pos => (pos.sourceFile.path, pos.start, pos.end))
+extension (using quotes: Quotes)(members: List[quotes.reflect.Symbol])
+  /** Parents first, then in the order the owner declares them. */
+  // not by position: symbols of a separately compiled type have none
+  private[made] def inDeclarationOrder(cls: quotes.reflect.Symbol): List[quotes.reflect.Symbol] =
+    val index = cls.typeRef.baseClasses.reverseIterator.flatMap(_.declarations).zipWithIndex.toMap
+    members.sortBy(index)
 
 // $COVERAGE-ON$

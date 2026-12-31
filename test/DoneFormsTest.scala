@@ -56,6 +56,8 @@ trait FormOverloaded:
 trait FormContextResult:
   def f(a: Int): Ordering[Int] ?=> Int
 
+import halotukozak.made.util.SnippetCompiler
+
 class DoneFormsTest extends munit.FunSuite:
 
   test("kinds of parameters and type parameters"):
@@ -137,3 +139,27 @@ class DoneFormsTest extends munit.FunSuite:
     val handler = new (((a: Int)) => Ordering[Int] ?=> Int):
       def apply(args: (a: Int)): Ordering[Int] ?=> Int = args.a
     assertEquals(Tuple1(handler).materializeTo[FormContextResult].f(1), 1)
+
+  test("operations of a separately compiled type are in declaration order, parents first"):
+    val diags = SnippetCompiler.compileAgainst(
+      """trait First:
+        |  def z: Int
+        |  def y(x: Int): String
+        |trait Second:
+        |  val x: Boolean
+        |trait Service extends First, Second:
+        |  def b(x: Int): Char
+        |  def a: Long
+        |""".stripMargin,
+      """import halotukozak.made.*
+        |@main def run(): Unit =
+        |  (
+        |    () => 1,
+        |    (args: (x: Int)) => "y",
+        |    () => true,
+        |    (args: (x: Int)) => 'b',
+        |    () => 1L,
+        |  ).materializeTo[Service]: Unit
+        |""".stripMargin,
+    )
+    assert(diags.isEmpty, diags.map(_.message).mkString("\n"))
