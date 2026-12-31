@@ -183,13 +183,23 @@ private[made] def metaSymbolsOf(using quotes: Quotes)(symbol: quotes.reflect.Sym
   yield ctorParam
   symbol :: ctorParam
 
+private[made] def isCallable(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+  import quotes.reflect.*
+  !member.flags.is(Flags.Private) && !member.flags.is(Flags.Protected) && member.privateWithin.isEmpty &&
+  member.protectedWithin.isEmpty && !member.paramSymss.exists(_.exists(_.isType))
+
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
 // `Product`/`Equals`/`Enum` surface on case classes and enums: hashCode, equals, ==, canEqual,
 // productArity, productElement, ordinal, etc.). This method keeps only user-declared
 // val/def operations and drops that noise by owner + synthetic/artifact flags.
-extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
+extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
+
+  /** The user's members that can be called from outside with no type argument. */
   def userDeclaredMembers: List[quotes.reflect.Symbol] =
+    tpe.allUserMembers.filter(isCallable(_))
+
+  private[made] def allUserMembers: List[quotes.reflect.Symbol] =
     import quotes.reflect.*
     val excluding = Set(
       defn.AnyClass,
@@ -207,6 +217,7 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
           !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner)
       .toList
       .sortBy(_.pos.getOrElse(Position.ofMacroExpansion))
+}
 
 private[made] def labelTypeOf(using quotes: Quotes)(sym: quotes.reflect.Symbol, fallback: String): Type[? <: String] =
   val syms = Iterator(sym) ++ sym.allOverriddenSymbols

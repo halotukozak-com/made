@@ -230,8 +230,9 @@ object Done:
    * Derives a [[Done]] mirror for `T` at compile time.
    *
    * Each field member and declared method of `T` becomes a [[DoneOperation]] in the
-   * resulting [[Done.Operations]] tuple. Methods with multiple parameter lists are
-   * flattened into a single [[DoneOperation.InputElems]] tuple.
+   * resulting [[Done.Operations]] tuple, except private and protected ones (also
+   * qualified, such as `private[pkg]`) and methods with type parameters. Methods with
+   * multiple parameter lists are flattened into a single [[DoneOperation.InputElems]] tuple.
    *
    * @see [[Done]]
    * @see [[DoneOperation]]
@@ -446,6 +447,15 @@ extension [Handlers <: Tuple](handlers: Handlers)
   import quotes.reflect.*
   val tTpe = TypeRepr.of[Target]
   val members = tTpe.userDeclaredMembers
+
+  // A member with no handler would stay abstract, and fail only when called.
+  tTpe.allUserMembers
+    .filter(member => member.flags.is(Flags.Deferred) && !isCallable(member))
+    .foreach: member =>
+      report.errorAndAbort(
+        s"Cannot materialize ${tTpe.show}: ${member.name} is abstract and has no operation, as it is not public or takes type parameters",
+      )
+
   val targetSymbol = tTpe.typeSymbol
   val isTrait = targetSymbol.flags.is(Flags.Trait)
 
