@@ -90,12 +90,8 @@ object MappedTupleEvidenceTest:
 
     inline def deriveProduct[T](m: Made.ProductOf[T]): Product[T] = Product[T](
       caps.freeze(compiletime.constValueTuple[m.ElemLabels].to(Array)),
-      // `MCodec` is invariant, so `MCodec[Int]` is not a `MCodec[Any]`: this widening is an
-      // erasure-safe cast, not a typed subtype relation, so it needs an explicit witness.
-      // (A covariant `Show[+T]` would resolve here automatically via the `F[+_]` given.)
-      caps.freeze(
-        compiletime.summonAll[Tuple.Map[m.ElemTypes, MCodec]].to(using containsOnly.refl[Tuple, MCodec[Any]])(Array),
-      ),
+      // `to` proves only `MCodec[?]`: `MCodec` is invariant, so viewing the codecs as `MCodec[Any]` needs a cast.
+      caps.freeze(compiletime.summonAll[Tuple.Map[m.ElemTypes, MCodec]].to(Array).asInstanceOf[Array[MCodec[Any]]]),
       caps.freeze(
         m.elems
           .mapAs[MadeFieldElem][[e <: MadeFieldElem] =>> Any | NotExists]([e <: MadeFieldElem] =>
