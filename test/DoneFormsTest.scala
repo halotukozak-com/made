@@ -20,6 +20,9 @@ trait FormDefaults:
   def single(a: Int = 1): Int
   def curried(a: Int)(b: Int = a + 1): Int
 
+trait FormVar:
+  var x: Int
+
 trait FormNames:
   def +:(a: Int): Int
   def ++(a: Int): Int
@@ -150,3 +153,15 @@ class DoneFormsTest extends munit.FunSuite:
 
     assertEquals(service.single(), 1)
     assertEquals(service.curried(2)(), 23)
+
+  test("an abstract var reads and writes through its handlers"):
+    var stored = 1
+    val service: FormVar = (
+      () => stored,
+      (args: (`x$1`: Int)) => stored = args.`x$1`,
+    ).materializeTo[FormVar]
+
+    service.x = 5
+
+    assertEquals(stored, 5)
+    assertEquals(service.x, 5)
