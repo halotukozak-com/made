@@ -63,21 +63,46 @@ private[made] def reportOnDuplicates(labels: Seq[(label: String, original: Strin
     .foreach: (label, originals) =>
       if originals.sizeIs > 1 then report.error(s"${originals.mkString(", ")} have the same @name: $label")
 
-/** `member`'s type on `tpe`, with its type parameters replaced by `typeArgs`. */
-private[made] def memberTypeAt(
+/** The type of a parameter outside of a method signature, where `=> A` cannot be written. */
+private[made] def byNameAsThunk(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  tpe match
+    case ByNameType(underlying) =>
+      underlying.asType match
+        case '[t] => TypeRepr.of[halotukozak.made.ByName[t]]
+    case other => other
+
+/**
+ * The clauses of `member` on `tpe` and its result type. `typeArgs` instantiates each type parameter clause,
+ * in order, so that the types that follow it refer to the returned types.
+ */
+private[made] def memberClauses(
   using quotes: Quotes,
 )(
   tpe: quotes.reflect.TypeRepr,
   member: quotes.reflect.Symbol,
-  typeArgs: List[quotes.reflect.TypeRepr],
-): quotes.reflect.TypeRepr =
+  typeArgs: quotes.reflect.PolyType => List[quotes.reflect.TypeRepr],
+): (List[Either[quotes.reflect.PolyType, quotes.reflect.MethodType]], quotes.reflect.TypeRepr) = {
   import quotes.reflect.*
-  if typeArgs.isEmpty then tpe.memberType(member).widen
-  else
+  type Clauses = List[Either[PolyType, MethodType]]
+
+  // the term is never emitted, the compiler instantiates the types while building it
+  def instantiate(term: Term, clauses: Clauses): (Clauses, TypeRepr) =
+    term.tpe.widenTermRefByName match
+      case poly: PolyType => instantiate(term.appliedToTypes(typeArgs(poly)), Left(poly) :: clauses)
+      case method @ MethodType(names, _, _) =>
+        instantiate(term.appliedToArgs(names.map(_ => '{ ??? }.asTerm)), Right(method) :: clauses)
+      case result => (clauses.reverse, result.widenByName)
+
+  if member.paramSymss.exists(_.exists(_.isType)) then
     tpe.asType match
-      // the tree is never emitted, the compiler instantiates the method type while building it
-      case '[t] =>
-        '{ null.asInstanceOf[t] }.asTerm.select(member).appliedToTypes(typeArgs).tpe.widenTermRefByName.widenByName
+      case '[t] => instantiate('{ null.asInstanceOf[t] }.asTerm.select(member), Nil)
+  else
+    def split(tpe: TypeRepr, clauses: Clauses): (Clauses, TypeRepr) = tpe match
+      case method @ MethodType(_, _, result) => split(result, Right(method) :: clauses)
+      case result => (clauses.reverse, result)
+    split(tpe.memberType(member).widen, Nil)
+}
 
 /** Whether `tpe` may mention a parameter of a lambda accepted by `binder`. */
 private[made] def refersToParam(
