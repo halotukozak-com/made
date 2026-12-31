@@ -27,10 +27,28 @@ object SnippetCompiler:
    * @param options  extra scalac options (e.g. `-Werror`); classpath and outdir are added
    *                 automatically
    */
-  def compile(code: String, options: Seq[String] = Nil): List[Diagnostic] = {
-    val src = Files.createTempFile("made-snippet-", ".scala")
+  def compile(code: String, options: Seq[String] = Nil): List[Diagnostic] =
+    withOutDir(outDir => run(code, options, outDir, classpath = Nil))
+
+  /**
+   * Like [[compile]], but `code` sees `library` only as compiled classes, the way it sees a dependency: without the
+   * source, and so without the trees of its definitions.
+   */
+  def compileAgainst(library: String, code: String): List[Diagnostic] =
+    withOutDir: libraryDir =>
+      val diags = run(library, Nil, libraryDir, classpath = Nil)
+      if diags.nonEmpty then diags
+      else withOutDir(outDir => run(code, Nil, outDir, classpath = List(libraryDir.toString)))
+
+  private def withOutDir[A](use: Path => A): A =
     val outDir = Files.createTempDirectory("made-snippet-out-")
-    val classpath = sys.props.getOrElse("java.class.path", "").nn
+    try use(outDir)
+    finally deleteRecursively(outDir)
+
+  private def run(code: String, options: Seq[String], outDir: Path, classpath: List[String]): List[Diagnostic] = {
+    val src = Files.createTempFile("made-snippet-", ".scala")
+    val fullClasspath = (sys.props.getOrElse("java.class.path", "").nn :: classpath)
+      .mkString(java.io.File.pathSeparator.nn)
 
     object reporter extends StoreReporter(null, fromTyperState = false):
       def diagnostics: List[Diagnostic] = if infos == null then Nil else infos.nn.toList
@@ -38,14 +56,12 @@ object SnippetCompiler:
     try
       Files.writeString(src, code)
       new Driver().process(
-        caps.freeze(options.concat(Seq("-classpath", classpath, "-d", outDir.toString, src.toString)).toArray),
+        caps.freeze(options.concat(Seq("-classpath", fullClasspath, "-d", outDir.toString, src.toString)).toArray),
         reporter,
         null,
       ): Unit
       reporter.diagnostics
-    finally
-      Files.deleteIfExists(src)
-      deleteRecursively(outDir)
+    finally Files.deleteIfExists(src): Unit
   }
 
   private def deleteRecursively(p: Path): Unit =
