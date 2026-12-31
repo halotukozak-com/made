@@ -18,7 +18,7 @@ class GeneratedElemLabelsEvidenceTest extends munit.FunSuite:
 object GeneratedElemLabelsEvidenceTest:
   inline def genLabels[T](using m: Made.Of[T]): Array[String] = inline m match
     case m: Made.ProductOf[T & scala.Product] =>
-      compiletime.constValueTuple[Tuple.Map[m.GeneratedElems, MadeElem.ExtractLabel]].to[Array[String]^](Array)
+      compiletime.constValueTuple[Tuple.Map[m.GeneratedElems, MadeElem.ExtractLabel]].to(Array)
 
   case class WithGen(s: String):
     @generated def len: Int = s.length

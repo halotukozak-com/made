@@ -37,12 +37,12 @@ class MappedTupleEvidenceTest extends munit.FunSuite:
     assertEquals(Decoder.all[User].length, 3)
   }
 
-  test("hasAnnotations(...).to[Array[Boolean]^](Array) resolves without containsOnly.refl") {
+  test("hasAnnotations(...).to(Array) resolves without containsOnly.refl") {
     // declared `Tuple.Map[es.type, [_] =>> Boolean]` -> `constMap` proves `containsOnly Boolean`
     assertEquals(fields.optionalFlags[User].toList, List(false, false, true))
   }
 
-  test("getAnnotations(...).to[Array[A | NotExists]^](Array) resolves without containsOnly.refl") {
+  test("getAnnotations(...).to(Array) resolves without containsOnly.refl") {
     // declared `Tuple.Map[es.type, [_] =>> A | NotExists]` -> `constMap` proves `containsOnly A | NotExists`
     val got = fields.optionalAnnotations[User]
     assertEquals(got.length, 3)
@@ -89,17 +89,17 @@ object MappedTupleEvidenceTest:
       case m: Made.ProductOf[T & scala.Product] => deriveProduct(m).asInstanceOf[Product[T]]
 
     inline def deriveProduct[T](m: Made.ProductOf[T]): Product[T] = Product[T](
-      caps.freeze(compiletime.constValueTuple[m.ElemLabels].to[Array[String]^](Array)),
+      caps.freeze(compiletime.constValueTuple[m.ElemLabels].to(Array)),
       // `MCodec` is invariant, so `MCodec[Int]` is not a `MCodec[Any]`: this widening is an
       // erasure-safe cast, not a typed subtype relation, so it needs an explicit witness.
       // (A covariant `Show[+T]` would resolve here automatically via the `F[+_]` given.)
-      caps.freeze(compiletime.summonAll[Tuple.Map[m.ElemTypes, MCodec]].to[Array[MCodec[Any]]^](using containsOnly.refl[Tuple, MCodec[Any]])(Array)),
+      caps.freeze(compiletime.summonAll[Tuple.Map[m.ElemTypes, MCodec]].to(using containsOnly.refl[Tuple, MCodec[Any]])(Array)),
       caps.freeze(
         m.elems
           .mapAs[MadeFieldElem][[e <: MadeFieldElem] =>> Any | NotExists]([e <: MadeFieldElem] =>
             (elem: e) => elem.default,
           )
-          .to[Array[Any | NotExists]^](Array),
+          .to(Array),
       ),
       // `hasAnnotations` declares `Tuple.Map[es.type, [_] =>> Boolean]`, so the `constMap` given
       // proves `containsOnly Boolean` and `to[Array[Boolean]^](Array)` resolves with no witness.
@@ -116,7 +116,7 @@ object MappedTupleEvidenceTest:
 
     inline def all[T](using m: Made.Of[T]): Array[Decoder[Any]] = inline m match
       case m: Made.ProductOf[T & scala.Product] =>
-        compiletime.summonAll[Tuple.Map[m.ElemTypes, Decoder]].to[Array[Decoder[Any]]^](Array)
+        compiletime.summonAll[Tuple.Map[m.ElemTypes, Decoder]].to(Array)
 
   /** Per-field views over `m.elems`, all resolved without an explicit `containsOnly` witness. */
   object fields:
@@ -126,7 +126,7 @@ object MappedTupleEvidenceTest:
 
     inline def optionalAnnotations[T](using m: Made.Of[T]): Array[optionalParam | NotExists] = inline m match
       case m: Made.ProductOf[T & scala.Product] =>
-        m.elems.getAnnotations[optionalParam].to[Array[optionalParam | NotExists]^](Array)
+        m.elems.getAnnotations[optionalParam].to(Array)
 
     inline def hasDefault[T](using m: Made.Of[T]): Array[Boolean] = inline m match
       case m: Made.ProductOf[T & scala.Product] =>
@@ -134,6 +134,6 @@ object MappedTupleEvidenceTest:
           .mapAs[MadeFieldElem][[_ <: MadeFieldElem] =>> Boolean]([e <: MadeFieldElem] =>
             (elem: e) => elem.default != NotExists,
           )
-          .to[Array[Boolean]^](Array)
+          .to(Array)
 
   case class User(name: String, age: Int = 25, @optionalParam address: Option[String])
