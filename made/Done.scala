@@ -15,6 +15,9 @@ import halotukozak.commons.*
  */
 type ByName[A] = () => A
 
+/** The handler of a `var`, see [[DoneOperation.Variable]]. */
+type Var[A] = (get: () => A, set: A => Unit)
+
 /**
  * Mirror for operation-centric types, describing the methods and fields of a type `T`
  * as a tuple of [[DoneOperation]]s.
@@ -102,6 +105,9 @@ sealed trait DoneOperation:
    */
   type TypeParams <: Tuple
 
+  /** `true` for a `var`, see [[DoneOperation.Variable]]. */
+  type IsVar <: Boolean
+
   /**
    * Per-parameter-list arities, as a tuple of singleton `Int` types. Distinguishes method shapes
    * that [[InputElems]] alone cannot:
@@ -169,6 +175,15 @@ object DoneOperation:
   type WithHandler[H] = Generic { type Handler = H }
   type ExtractHandler[Op] = Op match
     case WithHandler[h] => h
+  type WithIsVar[V <: Boolean] = DoneOperation { type IsVar = V }
+  type ExtractIsVar[Op] <: Boolean = Op match
+    case WithIsVar[v] => v
+
+  /** A `var`: [[apply]] reads it and [[set]] writes it. */
+  trait Variable extends EmptyApply:
+    self: DoneOperation { type Args = EmptyTuple } =>
+
+    def set(outer: Receiver, value: OutputType): Unit
 
   /** An operation backed by a method with type parameters. */
   trait Generic extends DoneOperation:
@@ -245,8 +260,12 @@ object Done:
    * parameters maps to `(p1: T1, p2: T2, ...) => OutputType` (a named-tuple function).
    * A [[DoneOperation.Generic]] maps to its polymorphic [[DoneOperation.Generic.Handler]].
    */
-  // matching on the type parameters, as a match type cannot prove refinements disjoint
-  type HandlerOf[Op] = DoneOperation.ExtractTypeParams[Op] match
+  // matching on type members, as a match type cannot prove refinements disjoint
+  type HandlerOf[Op] = DoneOperation.ExtractIsVar[Op] match
+    case true => Var[DoneOperation.ExtractOutput[Op]]
+    case false => DefHandlerOf[Op]
+
+  type DefHandlerOf[Op] = DoneOperation.ExtractTypeParams[Op] match
     case EmptyTuple => MonomorphicHandlerOf[Op]
     case _ *: _ => DoneOperation.ExtractHandler[Op]
 
@@ -403,6 +422,7 @@ object Done:
     val operations =
       for
         member <- userDeclaredMembers(tTpe)
+        if !isVarSetter(member)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
         _ = if hasTypeParams then checkTypeParams(member, opTpe)
@@ -503,6 +523,7 @@ object Done:
                       type Metadata = opMeta
                       type InputElems = inputElems
                       type TypeParams = typeParams
+                      type IsVar = false
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -522,6 +543,7 @@ object Done:
                       type Metadata = opMeta
                       type InputElems = inputElems
                       type TypeParams = EmptyTuple
+                      type IsVar = false
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -540,6 +562,7 @@ object Done:
                       type Metadata = opMeta
                       type InputElems = inputElems
                       type TypeParams = EmptyTuple
+                      type IsVar = false
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -559,6 +582,7 @@ object Done:
                       type Metadata = opMeta
                       type InputElems = inputElems
                       type TypeParams = EmptyTuple
+                      type IsVar = false
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -566,7 +590,32 @@ object Done:
                     },
                   ]
                 }
-            if hasTypeParams then generic else monomorphic
+            def variable: Expr[DoneOperation] =
+              '{
+                new VarDoneOperationImpl[T, outputTpe](
+                  outer => ${ call('{ outer }, '{ EmptyTuple }).asExprOf[outputTpe] },
+                  (outer, value) =>
+                    ${
+                      if accessible then Assign('{ outer }.asTerm.select(member), '{ value }.asTerm).asExprOf[Unit]
+                      else '{ throw new IllegalAccessError }
+                    },
+                ).asInstanceOf[
+                  DoneOperation.Variable {
+                    type Label = opLabel
+                    type Metadata = opMeta
+                    type InputElems = inputElems
+                    type TypeParams = EmptyTuple
+                    type IsVar = true
+                    type ParamLists = paramLists
+                    type OuterType = T
+                    type Receiver = receiver
+                    type OutputType = outputTpe
+                  },
+                ]
+              }
+            if member.flags.is(Flags.Mutable) then variable
+            else if hasTypeParams then generic
+            else monomorphic
 
     (
       labelTypeOf(tSymbol, nameOf[T]),
@@ -594,6 +643,7 @@ object Done:
   "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Handlers}\n" +
     "  Expected: Done.HandlersOf[${Ops}]\n" + "Each operation needs one handler (in declaration order):\n" +
     "  • parameterless op  → () => OutType\n" +
+    "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
     "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
     "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
 )
@@ -611,7 +661,7 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * Each handler must match the corresponding operation in [[Done.Operations]] order:
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
    * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
-   * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]. The handler of a `def` runs on every
+   * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]; a `var` expects a [[Var]]. The handler of a `def` runs on every
    * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
    * alias encodes the precise expected type, and is checked at compile time via `=:=`.
    */
@@ -654,8 +704,7 @@ extension [Handlers <: Tuple](handlers: Handlers)
   // a `val` can only be overridden by a `val`
   def decls(cls: Symbol): List[Symbol] = members.map: m =>
     // the compiler rejects `override` on the implementation of an abstract `var`
-    val ofVar = m.flags.is(Flags.Mutable) ||
-      m.name.endsWith("_=") && targetSymbol.fieldMember(m.name.stripSuffix("_=")).flags.is(Flags.Mutable)
+    val ofVar = m.flags.is(Flags.Mutable) || isVarSetter(m)
     val overrides = if ofVar then Flags.EmptyFlags else Flags.Override
     if m.isValDef && !m.flags.is(Flags.Mutable) then
       val flags = if m.flags.is(Flags.Lazy) then overrides | Flags.Lazy else overrides
@@ -673,7 +722,15 @@ extension [Handlers <: Tuple](handlers: Handlers)
     selfType = None,
   )
 
-  def methodBody(argss: List[List[Tree]], index: Int, member: Symbol): Expr[?] = {
+  // one handler per operation: the setter of a `var` shares the one of its getter
+  val operations = members.filterNot(isVarSetter(_))
+
+  def methodBody(argss: List[List[Tree]], member: Symbol): Expr[?] = {
+    val setter = isVarSetter(member)
+    // by symbol, as overloads share a name
+    val index =
+      if setter then operations.indexWhere(_.name == member.name.stripSuffix("_="))
+      else operations.indexOf(member)
     // `argss` holds type and parameter clauses in the order of the member's signature
     val typeClauses = argss.iterator.collect:
       case (head: TypeTree) :: tail => head.tpe :: tail.collect { case t: TypeTree => t.tpe }
@@ -728,8 +785,20 @@ extension [Handlers <: Tuple](handlers: Handlers)
     // concrete `TupleN`: an unreduced `Tuple.Map`-based type (e.g. `Done.HandlersOf[Ops]`) works
     // just as well as a caller-supplied literal tuple type.
     val value: Expr[Any] = '{ $handlers.productElement(${ Expr(index) }) }
-    // the leading type parameter clause has no function before it
-    val result = applyFunction(value, if clauses.headOption.exists(_.isLeft) then clauses.tail else clauses)
+    // the handler is not bound to a `val`, separation checking rejects the type it infers
+    def variable[T: Type]: Expr[Any] =
+      if !setter then '{ $value.asInstanceOf[Var[T]].get.apply() }
+      else
+        val assigned = valueClauses.next().collectFirst { case t: Term => t.asExprOf[T] }.getOrElse(wontHappen)
+        '{ $value.asInstanceOf[Var[T]].set.apply($assigned) }
+
+    val result =
+      if setter || member.flags.is(Flags.Mutable) then
+        val tpe = if setter then clauses.collect { case Right(method) => method.paramTypes }.flatten.head else resultTpe
+        tpe.asType match
+          case '[t] => variable[t]
+      // the leading type parameter clause has no function before it
+      else applyFunction(value, if clauses.headOption.exists(_.isLeft) then clauses.tail else clauses)
     // a `'[Unit]` pattern would also match `Nothing`
     if resultTpe =:= TypeRepr.of[Unit] then '{ $result: Unit }
     else
@@ -739,9 +808,9 @@ extension [Handlers <: Tuple](handlers: Handlers)
 
   val memberDefs: List[Definition] = clsSym.declarations
     .filterNot(_.isClassConstructor)
-    .zipWithIndex
-    .map: (sym, index) =>
-      def body(argss: List[List[Tree]]) = methodBody(argss, index, members(index)).asTerm.changeOwner(sym)
+    .zip(members)
+    .map: (sym, member) =>
+      def body(argss: List[List[Tree]]) = methodBody(argss, member).asTerm.changeOwner(sym)
       if sym.isValDef then ValDef(sym, Some(body(Nil)))
       else DefDef(sym, argss => Some(body(argss)))
 
@@ -790,6 +859,16 @@ private final class GenericDoneOperationImpl[Outer, Out, IE <: Tuple, H](
       if takesArgs.head then (more: Tuple) => next(args ++ more)
       else () => next(args)
     function(functions, EmptyTuple).asInstanceOf[H]
+
+private final class VarDoneOperationImpl[Outer, Out](invoke: Outer -> Out, assign: (Outer, Out) -> Unit)
+  extends DoneOperation.Variable:
+  type OuterType = Outer
+  type Receiver = Outer
+  type OutputType = Out
+  type InputElems = EmptyTuple
+  val inputElems: EmptyTuple = EmptyTuple
+  def apply(outer: Outer, args: Args): Out = invoke(outer)
+  def set(outer: Outer, value: Out): Unit = assign(outer, value)
 
 private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) extends DoneOperation.EmptyApply:
   type OuterType = Outer

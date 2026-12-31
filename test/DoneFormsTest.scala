@@ -169,10 +169,7 @@ class DoneFormsTest extends munit.FunSuite:
 
   test("an abstract var reads and writes through its handlers"):
     var stored = 1
-    val service: FormVar = (
-      () => stored,
-      (args: (`x$1`: Int)) => stored = args.`x$1`,
-    ).materializeTo[FormVar]
+    val service: FormVar = Tuple1((get = () => stored, set = (value: Int) => stored = value)).materializeTo[FormVar]
 
     service.x = 5
 
@@ -187,6 +184,17 @@ class DoneFormsTest extends munit.FunSuite:
 
     assertEquals(intercept[RuntimeException](service.mono(1)).getMessage, "mono 1")
     assertEquals(intercept[RuntimeException](service.poly("x")).getMessage, "poly x")
+
+  test("a var is one operation that reads and writes it"):
+    val done = Done.derived[FormVar]
+    val op *: EmptyTuple = done.operations
+    var stored = 1
+    val service: FormVar = Tuple1((get = () => stored, set = (value: Int) => stored = value)).materializeTo[FormVar]
+
+    op.set(service, 7)
+
+    summon[op.Label =:= "x"]
+    assertEquals(op.apply(service), 7)
 
   test("a varargs clause may be followed by another clause"):
     val service: FormVarargsFirst = (

@@ -29,3 +29,15 @@ class DoneSeparateCompilationTest extends munit.FunSuite:
         |""".stripMargin,
     )
     assert(diags.isEmpty, diags.map(_.message).mkString("\n"))
+
+  test("a var of a separately compiled type is one operation"):
+    val diags = SnippetCompiler.compileAgainst(
+      """trait Service:
+        |  var x: Int
+        |""".stripMargin,
+      """import halotukozak.made.*
+        |@main def run(): Unit =
+        |  Tuple1((get = () => 1, set = (value: Int) => ())).materializeTo[Service]: Unit
+        |""".stripMargin,
+    )
+    assert(diags.isEmpty, diags.map(_.message).mkString("\n"))

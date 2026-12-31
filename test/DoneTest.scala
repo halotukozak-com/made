@@ -19,6 +19,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = NamedService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = NamedService
         type OutputType = String
       } *: DoneOperation.SingleApply {
@@ -33,6 +34,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = NamedService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = NamedService
         type OutputType = Boolean
         type Arg = String
@@ -52,6 +54,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: 1 *: EmptyTuple
         type OuterType = NamedService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = NamedService
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -61,6 +64,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = NamedService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = NamedService
         type OutputType = Int
       } *: EmptyTuple
@@ -79,6 +83,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = AliasImpl
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = AliasImpl
         type OutputType = String
       } *: EmptyTuple
@@ -102,6 +107,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = AbstractJob
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = AbstractJob
         type OutputType = Either[String, Int]
         type Arg = String
@@ -112,6 +118,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = AbstractJob
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = AbstractJob
         type OutputType = Int
       } *: EmptyTuple
@@ -135,6 +142,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = Converter[Int]
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = Converter[Int]
         type OutputType = Int
         type Arg = String
@@ -154,6 +162,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = Toolbox.type
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = Toolbox.type
         type OutputType = String
       } *: DoneOperation {
@@ -172,6 +181,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 2 *: EmptyTuple
         type OuterType = Toolbox.type
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = Toolbox.type
         type OutputType = String
       } *: EmptyTuple
@@ -190,6 +200,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = ServiceState
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ServiceState
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -199,6 +210,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = ServiceState
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ServiceState
         type OutputType = Boolean
       } *: EmptyTuple
@@ -217,6 +229,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = RenamedService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = RenamedService
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -226,6 +239,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = RenamedService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = RenamedService
         type OutputType = Boolean
       } *: EmptyTuple
@@ -244,6 +258,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = ComplexReturns
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ComplexReturns
         type OutputType = List[String]
       } *: DoneOperation.EmptyApply {
@@ -253,6 +268,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = ComplexReturns
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ComplexReturns
         type OutputType = Map[String, Int]
       } *: DoneOperation.SingleApply {
@@ -267,6 +283,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = ComplexReturns
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ComplexReturns
         type OutputType = Either[String, Int]
         type Arg = String
@@ -306,6 +323,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: 1 *: EmptyTuple
         type OuterType = MultiListService
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = MultiListService
         type OutputType = String
       } *: EmptyTuple
@@ -324,6 +342,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = MathTools.type
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = MathTools.type
         type OutputType = Int
       } *: DoneOperation.SingleApply {
@@ -338,6 +357,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = MathTools.type
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = MathTools.type
         type OutputType = String
         type Arg = Int
@@ -357,6 +377,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = ValHolder
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ValHolder
         type OutputType = Int
       } *: DoneOperation.EmptyApply {
@@ -366,6 +387,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = ValHolder
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = ValHolder
         type OutputType = String
       } *: EmptyTuple
@@ -389,6 +411,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = UnitReturning
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = UnitReturning
         type OutputType = Unit
         type Arg = String
@@ -399,6 +422,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = UnitReturning
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = UnitReturning
         type OutputType = Unit
       } *: EmptyTuple
@@ -422,6 +446,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = FuncAndTuple
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = FuncAndTuple
         type OutputType = Int => Int
         type Arg = Int
@@ -432,6 +457,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = FuncAndTuple
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = FuncAndTuple
         type OutputType = (Int, String)
       } *: EmptyTuple
@@ -456,6 +482,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = EmptyParens
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = EmptyParens
         type OutputType = Int
       } *: DoneOperation.EmptyApply {
@@ -465,6 +492,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 0 *: EmptyTuple
         type OuterType = EmptyParens
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = EmptyParens
         type OutputType = Int
       } *: EmptyTuple
@@ -485,6 +513,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = NonOverridingChild
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = NonOverridingChild
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -494,6 +523,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = EmptyTuple
         type OuterType = NonOverridingChild
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = NonOverridingChild
         type OutputType = Int
       } *: EmptyTuple
@@ -603,6 +633,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = OverloadedCompute
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = OverloadedCompute
         type OutputType = Int
         type Arg = Int
@@ -618,6 +649,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = OverloadedCompute
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = OverloadedCompute
         type OutputType = String
         type Arg = String
@@ -643,6 +675,7 @@ class DoneTest extends munit.FunSuite:
         type ParamLists = 1 *: EmptyTuple
         type OuterType = AnnParamSvc
         type TypeParams = EmptyTuple
+        type IsVar = false
         type Receiver = AnnParamSvc
         type OutputType = Unit
         type Arg = Int
