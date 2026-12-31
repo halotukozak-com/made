@@ -293,6 +293,11 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
   !member.flags.is(Flags.Private) && !member.flags.is(Flags.Protected) && member.privateWithin.isEmpty &&
   member.protectedWithin.isEmpty
 
+private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+  import quotes.reflect.*
+  // the getter of a `var` is mutable too, but it is not a method
+  member.flags.is(Flags.Method) && member.flags.is(Flags.Mutable)
+
 /**
  * An abstract member of `tpe` is an operation even if inaccessible or unsupported, otherwise the type could not be
  * implemented. [[Done.derived]] refuses the unsupported ones.
