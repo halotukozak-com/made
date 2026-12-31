@@ -10,6 +10,12 @@ import halotukozak.*
 import halotukozak.commons.*
 
 /**
+ * A by-name parameter `=> A` of an operation, as a by-name type cannot be a part of the named tuple of
+ * arguments. It is evaluated each time it is applied.
+ */
+type ByName[A] = () => A
+
+/**
  * Mirror for operation-centric types, describing the methods and fields of a type `T`
  * as a tuple of [[DoneOperation]]s.
  *
@@ -277,7 +283,7 @@ object Done:
    * parameters, type parameters with bounds referring to each other or to themselves, and
    * parameter or result types of such a method that depend on a parameter are compile errors.
    *
-   * A by-name parameter `=> A` is an [[InputElem]] of type `() => A`, so a handler or a caller of
+   * A by-name parameter `=> A` is an [[InputElem]] of type [[ByName]], so a handler or a caller of
    * [[DoneOperation.apply]] passes a thunk, evaluated each time the method uses the parameter.
    *
    * Concrete private and protected members (also qualified, such as `private[pkg]`) are left
@@ -614,7 +620,7 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * Each handler must match the corresponding operation in [[Done.Operations]] order:
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
    * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
-   * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a thunk. The handler of a `def` runs on every
+   * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]. The handler of a `def` runs on every
    * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
    * alias encodes the precise expected type, and is checked at compile time via `=:=`.
    */

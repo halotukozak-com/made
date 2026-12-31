@@ -20,11 +20,11 @@ class DoneByNameTest extends munit.FunSuite:
       evaluated
     var calls = 0
     val lazily = (
-      (args: (default: () => Int)) =>
+      (args: (default: ByName[Int])) =>
         calls += 1
         if calls == 1 then 0 else args.default() * 10 + args.default()
       ,
-      [A] => (args: (first: () => A, second: () => A)) => (args.second(), args.first()),
+      [A] => (args: (first: ByName[A], second: ByName[A])) => (args.second(), args.first()),
     ).materializeTo[Lazily]
 
     assertEquals(lazily.orElse(next()), 0)
@@ -40,7 +40,7 @@ class DoneByNameTest extends munit.FunSuite:
     val twice = Twice()
     Done.derived[Twice].operations match
       case double *: pick *: EmptyTuple =>
-        val _: Tuple1[() => Int] = null.asInstanceOf[Tuple.Map[double.InputElems, InputElem.ExtractOf]]
+        val _: Tuple1[ByName[Int]] = null.asInstanceOf[Tuple.Map[double.InputElems, InputElem.ExtractOf]]
         assertEquals(double.apply(twice, Tuple1(value)), 3)
         assertEquals(pick.bind(twice)[Int]((use = false, value = value, other = 0)), 0)
         assertEquals(evaluated, 2)

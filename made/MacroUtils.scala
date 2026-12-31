@@ -69,7 +69,7 @@ private[made] def byNameAsThunk(using quotes: Quotes)(tpe: quotes.reflect.TypeRe
   tpe match
     case ByNameType(underlying) =>
       underlying.asType match
-        case '[t] => TypeRepr.of[() => t]
+        case '[t] => TypeRepr.of[halotukozak.made.ByName[t]]
     case other => other
 
 /**
