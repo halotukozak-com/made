@@ -183,10 +183,16 @@ private[made] def metaSymbolsOf(using quotes: Quotes)(symbol: quotes.reflect.Sym
   yield ctorParam
   symbol :: ctorParam
 
-private[made] def isCallable(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+/** Whether code outside the declaring type and package can call `member`. */
+private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
   !member.flags.is(Flags.Private) && !member.flags.is(Flags.Protected) && member.privateWithin.isEmpty &&
-  member.protectedWithin.isEmpty && !member.paramSymss.exists(_.exists(_.isType))
+  member.protectedWithin.isEmpty
+
+/** An abstract member is an operation even if inaccessible, otherwise the type could not be implemented. */
+private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+  import quotes.reflect.*
+  (isAccessible(member) || member.flags.is(Flags.Deferred)) && !member.paramSymss.exists(_.exists(_.isType))
 
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
@@ -195,9 +201,9 @@ private[made] def isCallable(using quotes: Quotes)(member: quotes.reflect.Symbol
 // val/def operations and drops that noise by owner + synthetic/artifact flags.
 extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
 
-  /** The user's members that can be called from outside with no type argument. */
+  /** The user's members with no type parameter, which are either accessible from outside or abstract. */
   def userDeclaredMembers: List[quotes.reflect.Symbol] =
-    tpe.allUserMembers.filter(isCallable(_))
+    tpe.allUserMembers.filter(isOperation(_))
 
   private[made] def allUserMembers: List[quotes.reflect.Symbol] =
     import quotes.reflect.*
