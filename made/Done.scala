@@ -356,12 +356,6 @@ object Done:
     def tupleOf(types: List[TypeRepr]): TypeRepr = types.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
       TypeRepr.of[*:].appliedTo(List(head, tail))
 
-    // a handler takes a repeated parameter as a `Seq`, as the one of a method without type parameters
-    def handlerParamType(tpe: TypeRepr): TypeRepr = byNameAsThunk(tpe) match
-      case AppliedType(constructor, List(element)) if constructor.typeSymbol == defn.RepeatedParamClass =>
-        TypeRepr.of[Seq].appliedTo(element)
-      case other => other
-
     /** The type of the method's handler from `term`, which is the method applied to the preceding clauses. */
     def handlerType(term: Term): TypeRepr = {
       // the parameter lists up to the next type parameters, which become one function
@@ -646,6 +640,13 @@ extension [Handlers <: Tuple](handlers: Handlers)
         s"Cannot materialize ${tTpe.show}: class has constructor parameters (${ctorParams.map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
       )
 
+  // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
+  val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
+  members
+    .find(_.hasAnnotation(targetName))
+    .foreach: member =>
+      report.errorAndAbort(s"Cannot materialize ${tTpe.show}: method ${member.name} has a @targetName")
+
   val parents =
     if isTrait then List(TypeTree.of[Object], TypeTree.of[Target])
     else List(TypeTree.of[Target])
@@ -692,6 +693,10 @@ extension [Handlers <: Tuple](handlers: Handlers)
             case ByNameType(underlying) =>
               underlying.asType match
                 case '[t] => '{ () => ${ argument.asExprOf[t] } }.asTerm
+            // a tuple of a repeated type would make its `apply` variadic
+            case AppliedType(constructor, List(element)) if constructor.typeSymbol == defn.RepeatedParamClass =>
+              element.asType match
+                case '[t] => '{ ${ argument.asExpr }.asInstanceOf[Seq[t]] }.asTerm
             case _ => argument
 
       // a polymorphic function erases to the same `FunctionN` as a monomorphic one, so both are cast alike
@@ -699,7 +704,7 @@ extension [Handlers <: Tuple](handlers: Handlers)
         if params.isEmpty then '{ $function.asInstanceOf[() => Any].apply() }
         else
           val names = params.map((name, _) => ConstantType(StringConstant(name)))
-          val types = params.map((_, tpe) => byNameAsThunk(tpe))
+          val types = params.map((_, tpe) => handlerParamType(tpe))
           val tupleN = params.size match
             case 1 => TypeRepr.of[Tuple1] // for some reason
             case n => defn.TupleClass(n).typeRef
