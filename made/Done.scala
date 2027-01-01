@@ -765,9 +765,7 @@ private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.Type
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
 
-  refusalToMaterialize(tTpe) match
-    case null => ()
-    case reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+  refusalToMaterialize(tTpe).?>(reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason"))
 
   val isTrait = tTpe.typeSymbol.flags.is(Flags.Trait)
   val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
