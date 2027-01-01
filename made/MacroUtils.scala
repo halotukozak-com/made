@@ -317,8 +317,8 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
       .filter: m =>
         (m.isDefDef || m.isValDef) && !m.isClassConstructor && !m.flags.is(Flags.Synthetic) &&
           !m.flags.is(Flags.Artifact) && !excluding.contains(m.owner) &&
-          // the compiler does not flag default getters as synthetic
-          !DefaultParamAccessorName.matches(m.name)
+          // the compiler does not flag default getters as synthetic, but, unlike a user's member, one is never abstract
+          !(DefaultParamAccessorName.matches(m.name) && !m.flags.is(Flags.Deferred))
       .toList
       .inDeclarationOrder(tpe.typeSymbol)
 }
