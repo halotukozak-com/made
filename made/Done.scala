@@ -708,16 +708,13 @@ object Done:
     "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
     "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
 )
-sealed trait ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]
+opaque type ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple] = Null
 object ValidHandlers:
-  private val reusable = new ValidHandlers[EmptyTuple, EmptyTuple, EmptyTuple] {}
-
-  def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] =
-    reusable.asInstanceOf[ValidHandlers[Ops, Expected, Found]]
-  inline given [Ops <: Tuple, S <: Tuple, H <: Tuple](using inline ev: H <:< S): ValidHandlers[Ops, S, H] = refl
+  def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] = null
+  given [Ops <: Tuple, S <: Tuple, H <: Tuple](using H <:< S): ValidHandlers[Ops, S, H] = refl
 
   // lets the macro explain why the type cannot be materialized
-  inline given refused[Ops <: Tuple, H <: Tuple]: ValidHandlers[Ops, Nothing, H] = refl
+  given refused[Ops <: Tuple, H <: Tuple]: ValidHandlers[Ops, Nothing, H] = refl
 
 extension [Handlers <: Tuple](handlers: Handlers)
   /**
