@@ -119,34 +119,38 @@ private[made] def refersToParam(
 )(
   tpe: quotes.reflect.TypeRepr,
   binder: Any => Boolean,
-): Boolean = deepRecursive:
+): Boolean =
   import quotes.reflect.*
-  tpe match
-    case ParamRef(lambda, _) => binder(lambda)
-    case AppliedType(constructor, args) =>
-      refersToParam(constructor, binder) || args.map(refersToParam(_, binder)).contains(true)
-    case AndType(left, right) => refersToParam(left, binder) || refersToParam(right, binder)
-    case OrType(left, right) => refersToParam(left, binder) || refersToParam(right, binder)
-    case TypeBounds(low, high) => refersToParam(low, binder) || refersToParam(high, binder)
-    case Refinement(parent, _, info) => refersToParam(parent, binder) || refersToParam(info, binder)
-    case PolyType(_, bounds, result) =>
-      bounds.map(refersToParam(_, binder)).contains(true) || refersToParam(result, binder)
-    case AnnotatedType(underlying, _) => refersToParam(underlying, binder)
-    case ByNameType(underlying) => refersToParam(underlying, binder)
-    case TypeLambda(_, bounds, body) =>
-      bounds.map(refersToParam(_, binder)).contains(true) || refersToParam(body, binder)
-    case MethodType(_, params, result) =>
-      params.map(refersToParam(_, binder)).contains(true) || refersToParam(result, binder)
-    case TypeRef(prefix, _) => refersToParam(prefix, binder)
-    case TermRef(prefix, _) => refersToParam(prefix, binder)
-    case MatchType(bound, scrutinee, cases) =>
-      refersToParam(bound, binder) || refersToParam(scrutinee, binder) ||
-      cases.map(refersToParam(_, binder)).contains(true)
-    case MatchCase(pattern, body) => refersToParam(pattern, binder) || refersToParam(body, binder)
-    case RecursiveType(underlying) => refersToParam(underlying, binder)
-    case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
-    // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
-    case _ => true
+  // local, as `deepRecursive` cannot call methods of a `Quotes` which is a parameter of the recursive method
+  def loop(tpe: TypeRepr): Boolean = deepRecursive:
+    tpe match
+      case ParamRef(lambda, _) => binder(lambda)
+      case AppliedType(constructor, args) =>
+        loop(constructor) || args.map(loop(_)).contains(true)
+      case AndType(left, right) => loop(left) || loop(right)
+      case OrType(left, right) => loop(left) || loop(right)
+      case TypeBounds(low, high) => loop(low) || loop(high)
+      case Refinement(parent, _, info) => loop(parent) || loop(info)
+      case PolyType(_, bounds, result) =>
+        bounds.map(loop(_)).contains(true) || loop(result)
+      case AnnotatedType(underlying, _) => loop(underlying)
+      case ByNameType(underlying) => loop(underlying)
+      // a type from Java, under explicit nulls
+      case FlexibleType(underlying) => loop(underlying)
+      case TypeLambda(_, bounds, body) =>
+        bounds.map(loop(_)).contains(true) || loop(body)
+      case MethodType(_, params, result) =>
+        params.map(loop(_)).contains(true) || loop(result)
+      case TypeRef(prefix, _) => loop(prefix)
+      case TermRef(prefix, _) => loop(prefix)
+      case MatchType(bound, scrutinee, cases) =>
+        loop(bound) || loop(scrutinee) || cases.map(loop(_)).contains(true)
+      case MatchCase(pattern, body) => loop(pattern) || loop(body)
+      case RecursiveType(underlying) => loop(underlying)
+      case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
+      // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
+      case _ => true
+  loop(tpe)
 
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
 
