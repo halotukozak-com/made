@@ -184,7 +184,9 @@ private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.Ty
         val higherKinded = bounds.exists:
           case TypeBounds(_, TypeLambda(_, _, _)) => true
           case _ => false
-        if higherKinded then "has a higher-kinded type parameter"
+        val anyKinded = bounds.exists { case TypeBounds(_, high) => high =:= TypeRepr.of[AnyKind] }
+        if anyKinded then "has a type parameter of any kind"
+        else if higherKinded then "has a higher-kinded type parameter"
         else if bounds.exists(refersToParam(_, inner.contains)) then
           "has a type parameter whose bound refers to a type parameter of the method"
         else if bounds.exists(dependsOnParam) then "has a type that depends on a parameter"
