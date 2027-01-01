@@ -690,6 +690,42 @@ extension [Handlers <: Tuple](handlers: Handlers)
     ${ materializeImpl[Target, Handlers]('handlers) }
 
 // $COVERAGE-OFF$
+/** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased, `null` if it can. */
+private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {
+  import quotes.reflect.*
+
+  val targetSymbol = tTpe.typeSymbol
+  def isImplementable = tTpe match
+    case _: TypeRef | _: AppliedType => targetSymbol.isClassDef
+    case _ => false
+
+  def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
+
+  def ofTrait = tTpe.baseClasses
+    .findOrNull(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
+    .?>(base => s"trait ${base.name} has parameters")
+
+  def ofClass =
+    if targetSymbol.flags.is(Flags.Final) then "only traits or non-final classes are supported"
+    else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then "class has a private constructor"
+    else if valueParams(targetSymbol).nonEmpty then
+      s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported"
+    else null
+
+  // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
+  def ofTargetName =
+    val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
+    tTpe.userDeclaredMembers
+      .filter(isOverridable(_))
+      .findOrNull(_.hasAnnotation(targetName))
+      .?>(member => s"method ${member.name} has a @targetName")
+
+  if !isImplementable then "only a trait or a class can be implemented"
+  // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
+  else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
+}
+
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](
   handlers: Expr[Handlers],
 )(using quotes: Quotes,
@@ -698,42 +734,12 @@ extension [Handlers <: Tuple](handlers: Handlers)
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
 
-  def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+  refusalToMaterialize(tTpe) match
+    case null => ()
+    case reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
-  tTpe match
-    case _: TypeRef | _: AppliedType if tTpe.typeSymbol.isClassDef => ()
-    case _ => refuse("only a trait or a class can be implemented")
-
-  val targetSymbol = tTpe.typeSymbol
-  val isTrait = targetSymbol.flags.is(Flags.Trait)
-
-  // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
-  if targetSymbol.flags.is(Flags.Sealed) then refuse("sealed types cannot be implemented")
-
-  def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
-
-  if isTrait then
-    tTpe.baseClasses
-      .find(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
-      .foreach: base =>
-        refuse(s"trait ${base.name} has parameters")
-  else
-    if targetSymbol.flags.is(Flags.Final) then refuse("only traits or non-final classes are supported")
-    if targetSymbol.primaryConstructor.flags.is(Flags.Private) then refuse("class has a private constructor")
-    val ctorParams = valueParams(targetSymbol)
-    if ctorParams.nonEmpty then
-      refuse(
-        s"class has constructor parameters (${ctorParams.map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
-      )
-
+  val isTrait = tTpe.typeSymbol.flags.is(Flags.Trait)
   val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
-
-  // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
-  val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
-  members
-    .find(_.hasAnnotation(targetName))
-    .foreach: member =>
-      report.errorAndAbort(s"Cannot materialize ${tTpe.show}: method ${member.name} has a @targetName")
 
   val parents =
     if isTrait then List(TypeTree.of[Object], Inferred(tTpe))
