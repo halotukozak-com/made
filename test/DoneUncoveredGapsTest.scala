@@ -200,7 +200,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a trait extending a class can be materialized".fail):
+  test("a trait extending a class can be materialized"):
     assertCompiles(
       """class Base
         |trait Service extends Base:

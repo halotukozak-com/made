@@ -777,9 +777,10 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
 
   def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
 
+  // the implementation passes no arguments to the constructor of a parent
   def ofTrait = tTpe.baseClasses
-    .findOrNull(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
-    .?>(base => s"trait ${base.name} has parameters")
+    .findOrNull(base => valueParams(base).nonEmpty)
+    .?>(base => s"${if base.flags.is(Flags.Trait) then "trait" else "class"} ${base.name} has parameters")
 
   def ofClass =
     if targetSymbol.flags.is(Flags.Final) then "only traits or non-final classes are supported"
@@ -820,8 +821,13 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   val components = componentsOf(tTpe)
   // a class has to be the first parent, and `componentsOf` puts it first
   val parents =
+    val head = components.head
     val inferred = components.map(Inferred(_))
-    if components.head.typeSymbol.flags.is(Flags.Trait) then TypeTree.of[Object] :: inferred else inferred
+    if !head.typeSymbol.flags.is(Flags.Trait) then inferred
+    else
+      // a trait which extends a class needs it as a parent too
+      val superClass = head.baseClasses.find(base => !base.flags.is(Flags.Trait)).getOrElse(defn.ObjectClass)
+      Inferred(head.baseType(superClass)) :: inferred
 
   // a `val` can only be overridden by a `val`
   def decls(cls: Symbol): List[Symbol] = members.map: m =>
