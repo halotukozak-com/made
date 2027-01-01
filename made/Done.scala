@@ -414,10 +414,9 @@ object Done:
         if !isVarSetter(member)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
-        _ = unsupportedReason(opTpe) match
-          case null => ()
-          case reason =>
-            report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason")
+        _ = unsupportedReason(opTpe).?>(reason =>
+          report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason"),
+        ): Unit
         (clauses, resultTpe) = memberClauses(tTpe, member, _.paramTypes.map(upperBound))
       yield
         val accessible = isAccessible(member)
