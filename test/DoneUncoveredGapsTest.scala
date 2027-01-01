@@ -185,14 +185,14 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       options = Seq("-experimental"),
     )
 
-  test("a trait with parameters is refused with a reason".fail):
+  test("a trait with parameters is refused with a reason"):
     assertRefused(
       """trait Service(x: Int):
         |  def f: Int""".stripMargin,
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a trait extending a parameterized trait is refused with a reason".fail):
+  test("a trait extending a parameterized trait is refused with a reason"):
     assertRefused(
       """trait Parent(x: Int)
         |trait Service extends Parent:
@@ -208,7 +208,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("an applied alias of a generic trait can be materialized".fail):
+  test("an applied alias of a generic trait can be materialized"):
     assertCompiles(
       """trait Base[X]:
         |  def f: X
@@ -216,7 +216,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("an alias of a class with constructor parameters is refused with a reason".fail):
+  test("an alias of a class with constructor parameters is refused with a reason"):
     assertRefused(
       """abstract class Base(x: Int):
         |  def f: Int
@@ -234,7 +234,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
         |summon[done.Label =:= "custom"]: Unit""".stripMargin,
     )
 
-  test("an intersection target is refused with a reason".fail):
+  test("an intersection target is refused with a reason"):
     assertRefused(
       """trait A:
         |  def a: Int
@@ -243,7 +243,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "EmptyTuple.materializeTo[A & B]: Unit",
     )
 
-  test("a union target is refused with a reason".fail):
+  test("a union target is refused with a reason"):
     assertRefused(
       """trait A:
         |  def a: Int
@@ -252,20 +252,20 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "EmptyTuple.materializeTo[A | B]: Unit",
     )
 
-  test("a type parameter target is refused with a reason".fail):
+  test("a type parameter target is refused with a reason"):
     assertRefused(
       "",
       "def make[T]: T = EmptyTuple.materializeTo[T]",
     )
 
-  test("a refinement target is refused with a reason".fail):
+  test("a refinement target is refused with a reason"):
     assertRefused(
       """trait A:
         |  def a: Object""".stripMargin,
       "Tuple1(() => new Object).materializeTo[A { def a: String }]: Unit",
     )
 
-  test("a sealed trait is refused with a reason".fail):
+  test("a sealed trait is refused with a reason"):
     assertRefused(
       """sealed trait Service:
         |  def f: Int""".stripMargin,
@@ -380,7 +380,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
     Done.derived[Service].operations match
       case first *: EmptyTuple => assertEquals(first.bind(new Service)[Int]((a = Array(9))), 9)
 
-  test("a class with a private constructor from a library is refused with a reason".fail):
+  test("a class with a private constructor from a library is refused with a reason"):
     val diagnostics = SnippetCompiler.compileAgainst(
       """abstract class Service private ():
         |  def f: Int""".stripMargin,
