@@ -307,12 +307,10 @@ object Done:
    * resulting [[Done.Operations]] tuple. Methods with multiple parameter lists are
    * flattened into a single [[DoneOperation.InputElems]] tuple.
    *
-   * A method with type parameters becomes a [[DoneOperation.Generic]]. Higher-kinded type
-   * parameters, type parameters with bounds referring to each other or to themselves, and
-   * parameter or result types of such a method that depend on a parameter are compile errors.
+   * A method with type parameters becomes a [[DoneOperation.Generic]].
    *
-   * A by-name parameter `=> A` is an [[InputElem]] of type [[ByName]], so a handler or a caller of
-   * [[DoneOperation.apply]] passes a thunk, evaluated each time the method uses the parameter.
+   * Some signatures are compile errors: higher-kinded type parameters, type parameters with bounds referring to
+   * each other or to themselves, and parameter or result types that depend on a parameter.
    *
    * Concrete private and protected members (also qualified, such as `private[pkg]`) are left
    * out. Abstract protected and qualified
@@ -374,26 +372,6 @@ object Done:
       case TypeBounds(_, hi) => hi
       case other => other
 
-    def checkTypeParams(member: Symbol, tpe: TypeRepr): Unit =
-      def refuse(reason: String) =
-        report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason")
-      def go(tpe: TypeRepr, polys: List[TypeRepr], methods: List[TypeRepr]): Unit = deepRecursive:
-        tpe match
-          case poly @ PolyType(_, bounds, result) =>
-            val inner = poly :: polys
-            bounds.foreach:
-              case TypeBounds(_, TypeLambda(_, _, _)) => refuse("has a higher-kinded type parameter")
-              case bound =>
-                if refersToParam(bound, inner.contains) then
-                  refuse("has a type parameter whose bound refers to a type parameter of the method")
-                if refersToParam(bound, methods.contains) then refuse("has a type that depends on a parameter")
-            go(result, inner, methods)
-          case method @ MethodType(_, params, result) =>
-            if params.exists(refersToParam(_, methods.contains)) then refuse("has a type that depends on a parameter")
-            go(result, polys, method :: methods)
-          case other => if refersToParam(other, methods.contains) then refuse("has a type that depends on a parameter")
-      go(tpe, Nil, Nil)
-
     /** The type of the method's handler from `term`, which is the method applied to the preceding clauses. */
     def handlerType(term: Term): TypeRepr = {
       // the parameter lists up to the next type parameters, which become one function
@@ -436,7 +414,9 @@ object Done:
         if !isVarSetter(member)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
-        _ = if hasTypeParams then checkTypeParams(member, opTpe)
+        _ = unsupportedReason(opTpe).?>(reason =>
+          report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason"),
+        ): Unit
         (clauses, resultTpe) = memberClauses(tTpe, member, _.paramTypes.map(upperBound))
       yield
         val accessible = isAccessible(member)
