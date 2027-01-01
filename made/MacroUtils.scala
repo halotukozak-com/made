@@ -344,7 +344,10 @@ private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbo
 private[made] def isOperation(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr, member: quotes.reflect.Symbol)
   : Boolean =
   import quotes.reflect.*
-  member.flags.is(Flags.Deferred) || isAccessible(member) && unsupportedReason(tpe.memberType(member).widen) == null
+  // the compiler rejects a call to a `@compileTimeOnly` member, also in generated code
+  def isCallable =
+    isAccessible(member) && !member.hasAnnotation(TypeRepr.of[scala.annotation.compileTimeOnly].typeSymbol)
+  member.flags.is(Flags.Deferred) || isCallable && unsupportedReason(tpe.memberType(member).widen) == null
 
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic

@@ -334,7 +334,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       options = Seq("-deprecation"),
     )
 
-  test("a compileTimeOnly member does not break derivation".fail):
+  test("a compileTimeOnly member does not break derivation"):
     assertCompiles(
       """trait Service:
         |  def a: Int = 1
