@@ -299,7 +299,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Done.derived[O.Service]: Unit",
     )
 
-  test("an abstract override method can be materialized or is refused with a reason".fail):
+  test("an abstract override method is refused with a reason"):
     assertRefused(
       """trait Parent:
         |  def f: Int
