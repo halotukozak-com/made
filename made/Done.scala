@@ -416,11 +416,6 @@ object Done:
           case other => if refersToParam(other, methods.contains) then refuse("has a type that depends on a parameter")
       go(tpe, Nil, Nil)
 
-    /** `() => result`, or a function of the named tuple of the parameters. */
-    def functionType(names: List[String], types: List[TypeRepr], result: TypeRepr): TypeRepr =
-      if names.isEmpty then TypeRepr.of[Function0].appliedTo(result)
-      else TypeRepr.of[Function1].appliedTo(List(namedTupleOf(names, types), result))
-
     /** The type of the method's handler from `term`, which is the method applied to the preceding clauses. */
     def handlerType(term: Term): TypeRepr = {
       // the parameter lists up to the next type parameters, which become one function

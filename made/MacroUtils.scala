@@ -87,6 +87,18 @@ private[made] def namedTupleOf(
     .of[NamedTuple.NamedTuple]
     .appliedTo(List(tupleOf(names.map(name => ConstantType(StringConstant(name)))), tupleOf(types)))
 
+/** `() => result`, or a function of the named tuple of the parameters. */
+private[made] def functionType(
+  using quotes: Quotes,
+)(
+  names: List[String],
+  types: List[quotes.reflect.TypeRepr],
+  result: quotes.reflect.TypeRepr,
+): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  if names.isEmpty then TypeRepr.of[Function0].appliedTo(result)
+  else TypeRepr.of[Function1].appliedTo(List(namedTupleOf(names, types), result))
+
 // a handler takes a repeated parameter as a `Seq`
 private[made] def handlerParamType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
   import quotes.reflect.*
