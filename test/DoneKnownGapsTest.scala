@@ -48,11 +48,11 @@ class DoneKnownGapsTest extends munit.FunSuite:
       "Tuple1((args: (a: Int)) => null.asInstanceOf[Service#Out]).materializeTo[Service]: Unit",
     )
 
-  test("a method returning this.type can be materialized".fail):
+  test("a method returning this.type can be materialized"):
     assertCompiles(
       """trait Service:
         |  def f: this.type""".stripMargin,
-      "Tuple1(() => ???).materializeTo[Service]: Unit",
+      "Tuple1(() => null.asInstanceOf[Service]).materializeTo[Service]: Unit",
     )
 
   test("a trait with a self type can be materialized".fail):
