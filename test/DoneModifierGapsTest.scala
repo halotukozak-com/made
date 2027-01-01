@@ -90,7 +90,7 @@ class DoneModifierGapsTest extends munit.FunSuite:
       captureChecking = true,
     )
 
-  test("an abstract inline method is refused with a reason".fail):
+  test("an abstract inline method is refused with a reason"):
     assertRefused(
       """trait Service:
         |  inline def f(a: Int): Int""".stripMargin,
