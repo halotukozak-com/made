@@ -332,6 +332,15 @@ object Done:
     val tTpe = TypeRepr.of[T]
     val tSymbol = tTpe.typeSymbol
 
+    def refuse(reason: String) = report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: $reason")
+
+    if tSymbol.flags.is(Flags.Opaque) then refuse("the type is opaque here")
+    if defn.isTupleClass(tSymbol) then refuse("a tuple has no operations of its own")
+    tTpe match
+      case AppliedType(_, args) if args.exists { case _: TypeBounds => true; case _ => false } =>
+        refuse("a wildcard type argument leaves the types of the members unknown")
+      case _ => ()
+
     def invokeExpr[Out: Type](
       member: Symbol,
       clauses: List[Either[PolyType, MethodType]],
