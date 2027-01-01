@@ -1,7 +1,7 @@
 package halotukozak.made
 
-import language.experimental.captureChecking
-import language.experimental.separationChecking
+// no capture checking: `Done.Handlers` holds function types, which get fresh capture sets on every recheck, and then
+// `materializeTo` does not typecheck in a capture checked file
 
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.quoted.*
@@ -66,6 +66,12 @@ sealed trait Done:
   type Operations <: Tuple
 
   def operations: Operations
+
+  /**
+   * The handlers [[materializeTo]] takes, one per overridable operation, or `Nothing` if `T` cannot be
+   * materialized.
+   */
+  type Handlers <: Tuple
 
   /** Path-dependent evidence that [[Metadata]] is a tuple of `Meta` entries. */
   inline given Metadata containsOnly Meta = containsOnly.refl
@@ -275,6 +281,8 @@ object Done:
     def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] = null
     given [Ops <: Tuple, S <: Tuple, H <: S] => ValidHandlers[Ops, S, H] = refl
 
+    // lets the macro explain why the type cannot be materialized
+    given refused[Ops <: Tuple, H <: Tuple]: ValidHandlers[Ops, Nothing, H] = refl
   type Of[T] = Done { type Type = T }
 
   /**
@@ -424,7 +432,7 @@ object Done:
           functionType(names, types, result)
     }
 
-    val operations =
+    val mirrored =
       for
         member <- userDeclaredMembers(tTpe)
         if !isVarSetter(member)
@@ -495,7 +503,19 @@ object Done:
         // distinguishes the two shapes while keeping `InputElems` flattened.
         val paramListSizes: List[Int] = member.paramSymss.filterNot(_.exists(_.isType)).map(_.size)
         val paramListsType: Type[?] = tupleOf(paramListSizes.map(n => ConstantType(IntConstant(n)))).asType
-        (
+        def handler: TypeRepr = {
+          val result = if resultTpe =:= TypeRepr.of[Unit] then TypeRepr.of[Any] else resultTpe
+          if member.flags.is(Flags.Mutable) then TypeRepr.of[Var].appliedTo(resultTpe)
+          else if hasTypeParams then handlerType('{ null.asInstanceOf[T] }.asTerm.select(member))
+          else
+            functionType(
+              clauses.collect { case Right(method) => method.paramNames }.flatten,
+              params.map(param => handlerParamType(TypeRepr.of(using param.tpe))),
+              result,
+            )
+        }
+        val handlerEntry = Option.when(isOverridable(member))(handler)
+        val operation = (
           labelTypeOf(member, member.name),
           metaTypeOf(member),
           outputTpe,
@@ -628,16 +648,24 @@ object Done:
             if member.flags.is(Flags.Mutable) then variable
             else if hasTypeParams then generic
             else monomorphic
+        (operation, handlerEntry)
+
+    val operations = mirrored.map(_._1)
+    val handlersTuple =
+      if refusalToMaterialize(tTpe.dealias) == null then tupleOf(mirrored.flatMap(_._2))
+      else TypeRepr.of[Nothing]
 
     (
       labelTypeOf(tSymbol, nameOf[T]),
       metaTypeOf(tSymbol),
       Expr.ofRefinedTuple(operations),
+      handlersTuple.asType,
     ).runtimeChecked match
       case (
             '[type label <: String; label],
             '[type meta <: Tuple; meta],
             '{ type operations <: Tuple; $operationsExpr: operations },
+            '[type handlers <: Tuple; handlers],
           ) =>
         '{
           new DoneImpl[T, label, meta, operations]($operationsExpr).asInstanceOf[
@@ -645,6 +673,7 @@ object Done:
               type Label = label
               type Metadata = meta
               type Operations = operations
+              type Handlers = handlers
             },
           ]
         }
@@ -666,11 +695,11 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
    * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
    * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]; a `var` expects a [[Var]]. The handler of a `def` runs on every
-   * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
-   * alias encodes the precise expected type, and is checked at compile time via `=:=`.
+   * call, the one of a `val` once, when the instance is created. [[Done.Handlers]] is the precise expected
+   * type, and the tuple is checked against it at compile time via `<:<`.
    */
   transparent inline def materializeTo[Target: Done.Of as done](
-    using Done.ValidHandlers[done.Operations, Done.HandlersOf[done.Operations], Handlers],
+    using Done.ValidHandlers[done.Operations, done.Handlers, Handlers],
   ): Target =
     ${ materializeImpl[Target, Handlers]('handlers) }
 
@@ -859,7 +888,7 @@ private final class DoneImpl[T, L <: String, M <: Tuple, Ops <: Tuple](val opera
   type Metadata = M
   type Operations = Ops
 
-private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) -> Out)
+private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) => Out)
   extends DoneOperation:
   type OuterType = Outer
   type Receiver = Outer
@@ -870,7 +899,7 @@ private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: I
 private final class GenericDoneOperationImpl[Outer, Out, IE <: Tuple, H](
   val inputElems: IE,
   functions: List[Boolean],
-  invoke: (Outer, Tuple) -> Out,
+  invoke: (Outer, Tuple) => Out,
 ) extends DoneOperation.Generic:
   type OuterType = Outer
   type Receiver = Outer
@@ -888,7 +917,7 @@ private final class GenericDoneOperationImpl[Outer, Out, IE <: Tuple, H](
       else () => next(args)
     function(functions, EmptyTuple).asInstanceOf[H]
 
-private final class VarDoneOperationImpl[Outer, Out](invoke: Outer -> Out, assign: (Outer, Out) -> Unit)
+private final class VarDoneOperationImpl[Outer, Out](invoke: Outer => Out, assign: (Outer, Out) => Unit)
   extends DoneOperation.Variable:
   type OuterType = Outer
   type Receiver = Outer
@@ -898,7 +927,7 @@ private final class VarDoneOperationImpl[Outer, Out](invoke: Outer -> Out, assig
   def apply(outer: Outer, args: Args): Out = invoke(outer)
   def set(outer: Outer, value: Out): Unit = assign(outer, value)
 
-private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) extends DoneOperation.EmptyApply:
+private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer => Out) extends DoneOperation.EmptyApply:
   type OuterType = Outer
   type Receiver = Outer
   type OutputType = Out
@@ -908,7 +937,7 @@ private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) ext
 
 private final class SingleDoneOperationImpl[Outer, Out, ArgT](
   val inputElems: InputElem.Of[ArgT] *: EmptyTuple,
-  invoke: (Outer, Tuple) -> Out,
+  invoke: (Outer, Tuple) => Out,
 ) extends DoneOperation.SingleApply:
   type OuterType = Outer
   type Receiver = Outer

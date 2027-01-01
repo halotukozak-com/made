@@ -47,35 +47,35 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       messages.mkString("\n"),
     )
 
-  test("a result of Any can be materialized".fail):
+  test("a result of Any can be materialized"):
     assertCompiles(
       """trait Service:
         |  def f(a: Int): Any""".stripMargin,
       "Tuple1((args: (a: Int)) => args.a: Any).materializeTo[Service]: Unit",
     )
 
-  test("a result of AnyVal can be materialized".fail):
+  test("a result of AnyVal can be materialized"):
     assertCompiles(
       """trait Service:
         |  def f(a: Int): AnyVal""".stripMargin,
       "Tuple1((args: (a: Int)) => args.a: AnyVal).materializeTo[Service]: Unit",
     )
 
-  test("a result of a union with Unit can be materialized".fail):
+  test("a result of a union with Unit can be materialized"):
     assertCompiles(
       """trait Service:
         |  def f(a: Int): Int | Unit""".stripMargin,
       "Tuple1((args: (a: Int)) => args.a: Int | Unit).materializeTo[Service]: Unit",
     )
 
-  test("a result typed by a type parameter can be materialized".fail):
+  test("a result typed by a type parameter can be materialized"):
     assertCompiles(
       """trait Service[A]:
         |  def f: A""".stripMargin,
       "def of[A](a: A): Service[A] = Tuple1(() => a).materializeTo[Service[A]]",
     )
 
-  test("a Unit var can be materialized".fail):
+  test("a Unit var can be materialized"):
     assertCompiles(
       """trait Service:
         |  var x: Unit""".stripMargin,
@@ -143,7 +143,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
         |  case op *: EmptyTuple => op.apply(new Service, Tuple1(5)): Unit""".stripMargin,
     )
 
-  test("a var can be materialized under capture checking".fail):
+  test("a var can be materialized under capture checking"):
     assertCompiles(
       """import language.experimental.captureChecking
         |trait Service:
