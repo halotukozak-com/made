@@ -434,7 +434,7 @@ object Done:
 
     val mirrored =
       for
-        member <- userDeclaredMembers(tTpe)
+        member <- operationMembers(tTpe, refuse)
         if !isVarSetter(member)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
@@ -655,8 +655,13 @@ object Done:
       if refusalToMaterialize(tTpe.dealias) == null then tupleOf(mirrored.flatMap(_._2))
       else TypeRepr.of[Nothing]
 
+    val components = componentsOf(tTpe)
+
     (
-      labelTypeOf(tSymbol, nameOf[T]),
+      labelTypeOf(
+        tSymbol,
+        if components.sizeIs == 1 then nameOf[T] else components.map(_.typeSymbol.name).mkString(" & "),
+      ),
       metaTypeOf(tSymbol),
       Expr.ofRefinedTuple(operations),
       handlersTuple.asType,
@@ -705,7 +710,59 @@ extension [Handlers <: Tuple](handlers: Handlers)
 
 // $COVERAGE-OFF$
 /** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased, `null` if it can. */
-private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {
+private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] =
+  componentsOf(tTpe).iterator.map(refusalToImplement(_)).findOrNull(_ != null)
+
+/** The traits and classes of an intersection, a class first. Any other type is its own only component. */
+private def componentsOf(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): List[quotes.reflect.TypeRepr] = {
+  import quotes.reflect.*
+  def split(tpe: TypeRepr): List[TypeRepr] = tpe.dealias match
+    case AndType(left, right) => split(left) ++ split(right)
+    case other => List(other)
+  split(tpe).sortBy(_.typeSymbol.flags.is(Flags.Trait))
+}
+
+/**
+ * The members of `tpe` which are operations. Members of an intersection with the same name and parameters are one
+ * operation: the implemented one, or else the one whose result fits all of them.
+ */
+private def operationMembers(
+  using quotes: Quotes,
+)(
+  tpe: quotes.reflect.TypeRepr,
+  refuse: String => Nothing,
+): List[quotes.reflect.Symbol] = {
+  import quotes.reflect.*
+
+  val members = componentsOf(tpe).flatMap(_.userDeclaredMembers).distinct
+  // the parts may share a parent, whose member only one of them overrides
+  val overridden = members.flatMap(_.allOverriddenSymbols).toSet
+
+  def signature(member: Symbol) =
+    val (clauses, result) = memberClauses(tpe, member, _.paramTypes.collect { case TypeBounds(_, high) => high })
+    (params = clauses.collect { case Right(method) => method.paramTypes }.flatten, result = result)
+
+  def sameOperation(a: Symbol, b: Symbol) = a == b || a.name == b.name && {
+    val (first, second) = (signature(a).params, signature(b).params)
+    first.sizeCompare(second) == 0 && first.lazyZip(second).forall(_ =:= _)
+  }
+
+  def merge(group: List[Symbol]): Symbol = group match
+    case List(only) => only
+    case _ =>
+      val concrete = group.filterNot(_.flags.is(Flags.Deferred))
+      if concrete.sizeIs > 1 then refuse(s"${group.head.name} is implemented more than once")
+      // only a `val` can implement a `val`
+      val candidates = if concrete.nonEmpty then concrete else group.sortBy(member => !member.isValDef)
+      candidates
+        .find(candidate => group.forall(other => signature(candidate).result <:< signature(other).result))
+        .getOrElse(refuse(s"members named ${group.head.name} have incompatible types"))
+
+  val declared = members.filterNot(overridden)
+  declared.map(member => declared.filter(sameOperation(member, _))).distinct.map(merge)
+}
+
+private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {
   import quotes.reflect.*
 
   val targetSymbol = tTpe.typeSymbol
@@ -750,12 +807,15 @@ private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.Type
 
   refusalToMaterialize(tTpe).?>(reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason"))
 
-  val isTrait = tTpe.typeSymbol.flags.is(Flags.Trait)
-  val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
+  def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
+  val members = operationMembers(tTpe, refuse).filter(isOverridable(_))
+
+  val components = componentsOf(tTpe)
+  // a class has to be the first parent, and `componentsOf` puts it first
   val parents =
-    if isTrait then List(TypeTree.of[Object], Inferred(tTpe))
-    else List(Inferred(tTpe))
+    val inferred = components.map(Inferred(_))
+    if components.head.typeSymbol.flags.is(Flags.Trait) then TypeTree.of[Object] :: inferred else inferred
 
   // a `val` can only be overridden by a `val`
   def decls(cls: Symbol): List[Symbol] = members.map: m =>
