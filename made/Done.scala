@@ -458,7 +458,7 @@ object Done:
           case Right(method) =>
             method.paramNames
               .zip(method.paramTypes)
-              .map((name, tpe) => (name = stringToType(name), tpe = byNameAsThunk(tpe).asType))
+              .map((name, tpe) => (name = stringToType(name), tpe = handlerParamType(tpe).asType))
         val outputTpe: Type[? <: AnyKind] = resultTpe.asType
         def call(outer: Expr[T], args: Expr[Tuple])(using Quotes): Expr[?] =
           // the compiler rejects a call to an inaccessible member also in generated code
@@ -870,8 +870,8 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
           // a handler takes a by-name parameter as a thunk, so that it decides when to evaluate it
           param._2 match
             case ByNameType(underlying) =>
-              underlying.asType match
-                case '[t] => '{ () => ${ argument.asExprOf[t] } }.asTerm
+              handlerParamType(underlying).asType match
+                case '[t] => '{ () => ${ argument.asExpr }.asInstanceOf[t] }.asTerm
             // a tuple of a repeated type would make its `apply` variadic
             case AppliedType(constructor, List(element)) if constructor.typeSymbol == defn.RepeatedParamClass =>
               element.asType match

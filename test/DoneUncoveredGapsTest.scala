@@ -112,14 +112,14 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => ???).materializeTo[Service]: Unit",
     )
 
-  test("a by-name repeated parameter of a generic method can be materialized".fail):
+  test("a by-name repeated parameter of a generic method can be materialized"):
     assertCompiles(
       """trait Service:
         |  def f[A](as: => A*): Int""".stripMargin,
       "Tuple1([A] => (args: (as: ByName[Seq[A]])) => args.as().size).materializeTo[Service]: Unit",
     )
 
-  test("apply takes a thunk for a by-name repeated parameter".fail):
+  test("apply takes a thunk for a by-name repeated parameter"):
     assertCompiles(
       """class Service:
         |  def f(as: => Int*): Int = as.sum""".stripMargin,
@@ -127,7 +127,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
         |  case op *: EmptyTuple => op.apply(new Service, () => Seq(1, 2)): Unit""".stripMargin,
     )
 
-  test("apply takes a Seq for a repeated parameter".fail):
+  test("apply takes a Seq for a repeated parameter"):
     assertCompiles(
       """class Service:
         |  def f(as: Int*): Int = as.sum""".stripMargin,
