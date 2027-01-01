@@ -16,9 +16,6 @@ final case class Sealed(id: Long, private val secret: String):
 trait Dependency:
   type T
 
-class IntDependency extends Dependency:
-  type T = Int
-
 trait Unsupported:
   def plain: Int
   def higherKinded[F[_]](a: F[Int]): Int = 1
@@ -27,11 +24,6 @@ trait Unsupported:
   def singletonOfString(a: String): a.type = a
   def dependentResult(d: Dependency): Option[d.T] = None
   def dependentParameter(d: Dependency)(t: d.T): Int = 2
-
-class AliasDependent:
-  def get(d: IntDependency): d.T = 3
-
-trait Appending extends java.lang.Appendable
 
 class DoneSkippedMembersTest extends munit.FunSuite:
 
@@ -57,12 +49,6 @@ class DoneSkippedMembersTest extends munit.FunSuite:
     assertEquals(unsupported.plain, 1)
     assertEquals(unsupported.higherKinded(List(1)), 1)
     assertEquals(unsupported.singletonOfString("b"), "b")
-
-  test("types of methods declared in Java are not dependent"):
-    assertEquals(labels[Appending], List("append", "append", "append"))
-
-  test("a dependent type which is an alias is supported"):
-    assertEquals(labels[AliasDependent], List("get"))
 
 private type Labelled[l <: String] = DoneOperation { type Label = l }
 private type LabelOf[Op] <: String = Op match

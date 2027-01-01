@@ -45,14 +45,14 @@ class DoneKnownGapsTest extends munit.FunSuite:
       """trait Service:
         |  type Out
         |  def f(a: Int): Out""".stripMargin,
-      "Tuple1((args: (a: Int)) => ???).materializeTo[Service]: Unit",
+      "Tuple1((args: (a: Int)) => null.asInstanceOf[Service#Out]).materializeTo[Service]: Unit",
     )
 
-  test("a method returning this.type can be materialized".fail):
+  test("a method returning this.type can be materialized"):
     assertCompiles(
       """trait Service:
         |  def f: this.type""".stripMargin,
-      "Tuple1(() => ???).materializeTo[Service]: Unit",
+      "Tuple1(() => null.asInstanceOf[Service]).materializeTo[Service]: Unit",
     )
 
   test("a trait with a self type can be materialized".fail):
@@ -63,7 +63,7 @@ class DoneKnownGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a method with more than 22 parameters can be materialized".fail):
+  test("a method with more than 22 parameters can be materialized"):
     val params = (1 to 23).map(i => s"a$i: Int").mkString(", ")
     assertCompiles(
       s"""trait Service:

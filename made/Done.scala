@@ -332,6 +332,15 @@ object Done:
     val tTpe = TypeRepr.of[T]
     val tSymbol = tTpe.typeSymbol
 
+    def refuse(reason: String) = report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: $reason")
+
+    if tSymbol.flags.is(Flags.Opaque) then refuse("the type is opaque here")
+    if defn.isTupleClass(tSymbol) then refuse("a tuple has no operations of its own")
+    tTpe match
+      case AppliedType(_, args) if args.exists { case _: TypeBounds => true; case _ => false } =>
+        refuse("a wildcard type argument leaves the types of the members unknown")
+      case _ => ()
+
     def invokeExpr[Out: Type](
       member: Symbol,
       clauses: List[Either[PolyType, MethodType]],
@@ -351,7 +360,11 @@ object Done:
 
       val (applied, _) = clauses.foldLeft((outer.asTerm.select(member): Term, 0)):
         case ((term, idx), Left(poly)) => (term.appliedToTypes(poly.paramTypes.map(upperBound)), idx)
-        case ((term, idx), Right(method)) =>
+        case ((term, idx), Right(_)) =>
+          // as seen from `outer`: a type nested in `T` depends on the instance
+          val method = term.tpe.widenTermRefByName match
+            case method: MethodType => method
+            case _ => wontHappen
           val arguments = method.paramTypes.zipWithIndex.map((tpe, i) => argument(tpe, idx + i))
           (term.appliedToArgs(arguments), idx + arguments.size)
       applied.asExprOf[Out]
@@ -676,20 +689,38 @@ extension [Handlers <: Tuple](handlers: Handlers)
 )(using quotes: Quotes,
 ): Expr[Target] = {
   import quotes.reflect.*
-  val tTpe = TypeRepr.of[Target]
-  val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
+  // the implementation extends the class behind an alias, not the alias
+  val tTpe = TypeRepr.of[Target].dealias
+
+  def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+
+  tTpe match
+    case _: TypeRef | _: AppliedType if tTpe.typeSymbol.isClassDef => ()
+    case _ => refuse("only a trait or a class can be implemented")
 
   val targetSymbol = tTpe.typeSymbol
   val isTrait = targetSymbol.flags.is(Flags.Trait)
 
-  if !isTrait then
-    if targetSymbol.flags.is(Flags.Final) then
-      report.errorAndAbort(s"Cannot materialize ${tTpe.show}: only traits or non-final classes are supported")
-    val ctorParams = targetSymbol.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
+  // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
+  if targetSymbol.flags.is(Flags.Sealed) then refuse("sealed types cannot be implemented")
+
+  def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
+
+  if isTrait then
+    tTpe.baseClasses
+      .find(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
+      .foreach: base =>
+        refuse(s"trait ${base.name} has parameters")
+  else
+    if targetSymbol.flags.is(Flags.Final) then refuse("only traits or non-final classes are supported")
+    if targetSymbol.primaryConstructor.flags.is(Flags.Private) then refuse("class has a private constructor")
+    val ctorParams = valueParams(targetSymbol)
     if ctorParams.nonEmpty then
-      report.errorAndAbort(
-        s"Cannot materialize ${tTpe.show}: class has constructor parameters (${ctorParams.map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
+      refuse(
+        s"class has constructor parameters (${ctorParams.map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
       )
+
+  val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
 
   // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
   val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
@@ -699,8 +730,8 @@ extension [Handlers <: Tuple](handlers: Handlers)
       report.errorAndAbort(s"Cannot materialize ${tTpe.show}: method ${member.name} has a @targetName")
 
   val parents =
-    if isTrait then List(TypeTree.of[Object], TypeTree.of[Target])
-    else List(TypeTree.of[Target])
+    if isTrait then List(TypeTree.of[Object], Inferred(tTpe))
+    else List(Inferred(tTpe))
 
   // a `val` can only be overridden by a `val`
   def decls(cls: Symbol): List[Symbol] = members.map: m =>
@@ -709,10 +740,10 @@ extension [Handlers <: Tuple](handlers: Handlers)
     val overrides = if ofVar then Flags.EmptyFlags else Flags.Override
     if m.isValDef && !m.flags.is(Flags.Mutable) then
       val flags = if m.flags.is(Flags.Lazy) then overrides | Flags.Lazy else overrides
-      Symbol.newVal(cls, m.name, tTpe.memberType(m), flags, Symbol.noSymbol)
+      Symbol.newVal(cls, m.name, This(cls).tpe.memberType(m), flags, Symbol.noSymbol)
     else
       // the getter of a `var` is a parameterless method, not a value of its type
-      val tpe = if m.isValDef then ByNameType(tTpe.memberType(m)) else tTpe.memberType(m)
+      val tpe = if m.isValDef then ByNameType(This(cls).tpe.memberType(m)) else This(cls).tpe.memberType(m)
       Symbol.newMethod(cls, m.name, tpe, overrides, Symbol.noSymbol)
 
   val clsSym = Symbol.newClass(
@@ -763,10 +794,10 @@ extension [Handlers <: Tuple](handlers: Handlers)
         else
           val names = params.map((name, _) => ConstantType(StringConstant(name)))
           val types = params.map((_, tpe) => handlerParamType(tpe))
-          val tupleN = params.size match
-            case 1 => TypeRepr.of[Tuple1] // for some reason
-            case n => defn.TupleClass(n).typeRef
-          (tupleN.appliedTo(names).asType, tupleN.appliedTo(types).asType) match
+          // there is no `TupleN` class for more than 22 elements
+          def tupleType(elements: List[TypeRepr]) = elements.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
+            TypeRepr.of[*:].appliedTo(List(head, tail))
+          (tupleType(names).asType, tupleType(types).asType) match
             case ('[type names <: Tuple; names], '[type types <: Tuple; types]) =>
               val argsTuple = Expr.ofTupleFromSeq(arguments.map(_.asExpr))
               '{
@@ -803,7 +834,11 @@ extension [Handlers <: Tuple](handlers: Handlers)
     // a `'[Unit]` pattern would also match `Nothing`
     if resultTpe =:= TypeRepr.of[Unit] then '{ $result: Unit }
     else
-      resultTpe.asType match
+      // a type nested in `Target` is a different one in the implementation
+      val implemented =
+        if member.paramSymss.exists(_.exists(_.isType)) then resultTpe
+        else memberClauses(This(clsSym).tpe, member, _ => wontHappen)._2
+      implemented.asType match
         case '[o] => '{ $result.asInstanceOf[o] }
   }
 

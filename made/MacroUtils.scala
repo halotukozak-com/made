@@ -109,7 +109,8 @@ private[made] def memberClauses(
     def split(tpe: TypeRepr, clauses: Clauses): (Clauses, TypeRepr) = tpe match
       case method @ MethodType(_, _, result) => split(result, Right(method) :: clauses)
       case result => (clauses.reverse, result)
-    split(tpe.memberType(member).widen, Nil)
+    // `widen` would also widen a literal or singleton type of the member
+    split(tpe.memberType(member).widenByName, Nil)
 }
 
 /** Why a method of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
