@@ -674,8 +674,8 @@ object Done:
 
     val operations = mirrored.map(_._1)
     val handlersTuple =
-      if refusalToMaterialize(tTpe.dealias).isDefined then TypeRepr.of[Nothing]
-      else tupleOf(mirrored.flatMap(_._2))
+      if refusalToMaterialize(tTpe.dealias) == null then tupleOf(mirrored.flatMap(_._2))
+      else TypeRepr.of[Nothing]
 
     (
       labelTypeOf(tSymbol, nameOf[T]),
@@ -726,8 +726,8 @@ extension [Handlers <: Tuple](handlers: Handlers)
     ${ materializeImpl[Target, Handlers]('handlers) }
 
 // $COVERAGE-OFF$
-/** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased. */
-private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Option[String] = {
+/** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased, `null` if it can. */
+private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {
   import quotes.reflect.*
 
   val targetSymbol = tTpe.typeSymbol
@@ -738,29 +738,28 @@ private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.Type
   def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
 
   def ofTrait = tTpe.baseClasses
-    .find(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
-    .map(base => s"trait ${base.name} has parameters")
+    .findOrNull(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
+    .?>(base => s"trait ${base.name} has parameters")
 
   def ofClass =
-    if targetSymbol.flags.is(Flags.Final) then Some("only traits or non-final classes are supported")
-    else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then Some("class has a private constructor")
-    else
-      Option.when(valueParams(targetSymbol).nonEmpty)(
-        s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
-      )
+    if targetSymbol.flags.is(Flags.Final) then "only traits or non-final classes are supported"
+    else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then "class has a private constructor"
+    else if valueParams(targetSymbol).nonEmpty then
+      s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported"
+    else null
 
   // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
   def ofTargetName =
     val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
     tTpe.userDeclaredMembers
       .filter(isOverridable(_))
-      .find(_.hasAnnotation(targetName))
-      .map(member => s"method ${member.name} has a @targetName")
+      .findOrNull(_.hasAnnotation(targetName))
+      .?>(member => s"method ${member.name} has a @targetName")
 
-  if !isImplementable then Some("only a trait or a class can be implemented")
+  if !isImplementable then "only a trait or a class can be implemented"
   // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
-  else if targetSymbol.flags.is(Flags.Sealed) then Some("sealed types cannot be implemented")
-  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass).orElse(ofTargetName)
+  else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
 }
 
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](
@@ -771,8 +770,9 @@ private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.Type
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
 
-  refusalToMaterialize(tTpe).foreach: reason =>
-    report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+  refusalToMaterialize(tTpe) match
+    case null => ()
+    case reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
   val isTrait = tTpe.typeSymbol.flags.is(Flags.Trait)
   val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
