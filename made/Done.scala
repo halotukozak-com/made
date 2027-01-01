@@ -342,7 +342,11 @@ object Done:
 
       val (applied, _) = clauses.foldLeft((outer.asTerm.select(member): Term, 0)):
         case ((term, idx), Left(poly)) => (term.appliedToTypes(poly.paramTypes.map(upperBound)), idx)
-        case ((term, idx), Right(method)) =>
+        case ((term, idx), Right(_)) =>
+          // as seen from `outer`: a type nested in `T` depends on the instance
+          val method = term.tpe.widenTermRefByName match
+            case method: MethodType => method
+            case _ => wontHappen
           val arguments = method.paramTypes.zipWithIndex.map((tpe, i) => argument(tpe, idx + i))
           (term.appliedToArgs(arguments), idx + arguments.size)
       applied.asExprOf[Out]
@@ -708,10 +712,10 @@ extension [Handlers <: Tuple](handlers: Handlers)
     val overrides = if ofVar then Flags.EmptyFlags else Flags.Override
     if m.isValDef && !m.flags.is(Flags.Mutable) then
       val flags = if m.flags.is(Flags.Lazy) then overrides | Flags.Lazy else overrides
-      Symbol.newVal(cls, m.name, tTpe.memberType(m), flags, Symbol.noSymbol)
+      Symbol.newVal(cls, m.name, This(cls).tpe.memberType(m), flags, Symbol.noSymbol)
     else
       // the getter of a `var` is a parameterless method, not a value of its type
-      val tpe = if m.isValDef then ByNameType(tTpe.memberType(m)) else tTpe.memberType(m)
+      val tpe = if m.isValDef then ByNameType(This(cls).tpe.memberType(m)) else This(cls).tpe.memberType(m)
       Symbol.newMethod(cls, m.name, tpe, overrides, Symbol.noSymbol)
 
   val clsSym = Symbol.newClass(
@@ -802,7 +806,11 @@ extension [Handlers <: Tuple](handlers: Handlers)
     // a `'[Unit]` pattern would also match `Nothing`
     if resultTpe =:= TypeRepr.of[Unit] then '{ $result: Unit }
     else
-      resultTpe.asType match
+      // a type nested in `Target` is a different one in the implementation
+      val implemented =
+        if member.paramSymss.exists(_.exists(_.isType)) then resultTpe
+        else memberClauses(This(clsSym).tpe, member, _ => wontHappen)._2
+      implemented.asType match
         case '[o] => '{ $result.asInstanceOf[o] }
   }
 
