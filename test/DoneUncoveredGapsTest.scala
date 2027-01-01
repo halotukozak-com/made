@@ -263,21 +263,21 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a trait extending Product is refused with a reason".fail):
+  test("a trait extending Product is refused with a reason"):
     assertRefused(
       """trait Service extends Product:
         |  def f: Int""".stripMargin,
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a trait extending Equals is refused with a reason".fail):
+  test("a trait extending Equals is refused with a reason"):
     assertRefused(
       """trait Service extends Equals:
         |  def f: Int""".stripMargin,
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a trait extending reflect.Enum is refused with a reason".fail):
+  test("a trait extending reflect.Enum is refused with a reason"):
     assertRefused(
       """trait Service extends scala.reflect.Enum:
         |  def f: Int""".stripMargin,

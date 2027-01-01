@@ -788,6 +788,12 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
       s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported"
     else null
 
+  // their members are not operations, so there is no handler to implement an abstract one with
+  def ofFrameworkMember =
+    targetSymbol.methodMembers
+      .findOrNull(member => member.flags.is(Flags.Deferred) && frameworkClasses.contains(member.owner))
+      .?>(member => s"method ${member.name} of ${member.owner.name} is abstract and cannot be implemented")
+
   // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
   def ofTargetName =
     val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
@@ -799,7 +805,7 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   if !isImplementable then "only a trait or a class can be implemented"
   // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
   else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
-  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofFrameworkMember ?: ofTargetName
 }
 
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](

@@ -346,6 +346,18 @@ private[made] def isOperation(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr
   import quotes.reflect.*
   member.flags.is(Flags.Deferred) || isAccessible(member) && unsupportedReason(tpe.memberType(member).widen) == null
 
+/** The classes whose members are not operations. */
+private[made] def frameworkClasses(using quotes: Quotes): Set[quotes.reflect.Symbol] =
+  import quotes.reflect.*
+  Set(
+    defn.AnyClass,
+    defn.AnyValClass,
+    TypeRepr.of[Object].typeSymbol,
+    TypeRepr.of[Product].typeSymbol,
+    TypeRepr.of[Equals].typeSymbol,
+    TypeRepr.of[scala.reflect.Enum].typeSymbol,
+  )
+
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
 // `Product`/`Equals`/`Enum` surface on case classes and enums: hashCode, equals, ==, canEqual,
@@ -359,14 +371,7 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
 
   private[made] def allUserMembers: List[quotes.reflect.Symbol] =
     import quotes.reflect.*
-    val excluding = Set(
-      defn.AnyClass,
-      defn.AnyValClass,
-      TypeRepr.of[Object].typeSymbol,
-      TypeRepr.of[Product].typeSymbol,
-      TypeRepr.of[Equals].typeSymbol,
-      TypeRepr.of[scala.reflect.Enum].typeSymbol,
-    )
+    val excluding = frameworkClasses
     tpe.typeSymbol.fieldMembers.iterator
       .concat(tpe.typeSymbol.methodMembers)
       .distinct
