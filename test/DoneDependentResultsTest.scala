@@ -16,6 +16,20 @@ trait DependentDefaults:
   def same(a: String): a.type = a
   def plain: Int
 
+class IntKey extends Key:
+  type Value = Int
+
+trait AliasStore:
+  def get(key: IntKey): key.Value
+
+trait DeclaringSame:
+  def same(a: String): a.type
+
+trait InheritingSame extends DeclaringSame
+
+trait ImplementingSame extends DeclaringSame:
+  override def same(a: String): a.type = a
+
 class DependentStoreImpl extends DependentStore:
   def get(key: Key): key.Value = null.asInstanceOf[key.Value]
   def number(key: NumberKey): key.Value = null.asInstanceOf[key.Value]
@@ -49,3 +63,13 @@ class DoneDependentResultsTest extends munit.FunSuite:
       """,
     )
     assert(errors.exists(_.message.contains("result type that depends on a parameter")), errors)
+
+  test("a type member which is an alias does not depend on the parameter"):
+    val store = Tuple1((args: (key: IntKey)) => 1).materializeTo[AliasStore]
+
+    assertEquals(store.get(IntKey()): Int, 1)
+
+  test("a dependent result implemented by one part of an intersection needs no handler"):
+    val both = EmptyTuple.materializeTo[InheritingSame & ImplementingSame]
+
+    assertEquals(both.same("z"): String, "z")

@@ -801,15 +801,10 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
       .findOrNull(_.hasAnnotation(targetName))
       .?>(member => s"method ${member.name} has a @targetName")
 
-  def ofDependentResult =
-    tTpe.userDeclaredMembers
-      .findOrNull(member => member.flags.is(Flags.Deferred) && hasDependentResult(tTpe, member))
-      .?>(member => s"method ${member.name} has a result type that depends on a parameter")
-
   if !isImplementable then "only a trait or a class can be implemented"
   // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
   else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
-  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName ?: ofDependentResult
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
 }
 
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](
@@ -824,8 +819,12 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
 
   def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
-  // an implemented member is inherited as it is
-  val members = operationMembers(tTpe, refuse).filter(_.flags.is(Flags.Deferred))
+  val merged = operationMembers(tTpe, refuse)
+  // after merging, as one part of an intersection may implement what another declares
+  merged
+    .find(member => member.flags.is(Flags.Deferred) && hasDependentResult(tTpe, member))
+    .foreach(member => refuse(s"method ${member.name} has a result type that depends on a parameter"))
+  val members = merged.filter(_.flags.is(Flags.Deferred))
 
   val components = componentsOf(tTpe)
   // a class has to be the first parent, and `componentsOf` puts it first

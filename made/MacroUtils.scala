@@ -172,7 +172,8 @@ private[made] def hasDependentResult(using quotes: Quotes)(tpe: quotes.reflect.T
   def result(tpe: TypeRepr): TypeRepr = tpe match
     case MethodType(_, _, next) => result(next)
     case other => other
-  dependentBound(result(tpe.memberType(member).widen)) != null
+  // `d.T` does not depend on `d` if `T` is an alias in the type of `d`
+  dependentBound(result(tpe.memberType(member).widen).dealias) != null
 
 /** Why a method of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
 private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): Maybe[String] =
