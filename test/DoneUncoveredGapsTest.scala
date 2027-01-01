@@ -234,15 +234,6 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
         |summon[done.Label =:= "custom"]: Unit""".stripMargin,
     )
 
-  test("an intersection target is refused with a reason"):
-    assertRefused(
-      """trait A:
-        |  def a: Int
-        |trait B:
-        |  def b: Int""".stripMargin,
-      "EmptyTuple.materializeTo[A & B]: Unit",
-    )
-
   test("a union target is refused with a reason"):
     assertRefused(
       """trait A:
