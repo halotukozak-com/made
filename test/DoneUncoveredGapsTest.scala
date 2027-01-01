@@ -216,12 +216,12 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("an alias of a class with constructor parameters is refused with a reason"):
-    assertRefused(
+  test("an alias of a class with constructor parameters can be materialized"):
+    assertCompiles(
       """abstract class Base(x: Int):
         |  def f: Int
         |type Service = Base""".stripMargin,
-      "Tuple1(() => 1).materializeTo[Service]: Unit",
+      "Tuple1(() => 1).materializeTo[Service].apply(2): Unit",
     )
 
   test("derivation through a type alias keeps the name annotation".fail):

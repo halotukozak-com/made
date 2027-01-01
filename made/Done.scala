@@ -73,6 +73,12 @@ sealed trait Done:
    */
   type Handlers <: Tuple
 
+  /**
+   * What [[materializeTo]] returns: `T`, or for a class with constructor parameters a function which takes them,
+   * one for every parameter list, and returns `T`.
+   */
+  type Materialized
+
   /** Path-dependent evidence that [[Metadata]] is a tuple of `Meta` entries. */
   inline given Metadata containsOnly Meta = containsOnly.refl
 
@@ -658,6 +664,9 @@ object Done:
     val handlersTuple =
       if refusalToMaterialize(tTpe.dealias) == null then tupleOf(mirrored.flatMap(_._2))
       else TypeRepr.of[Nothing]
+    val materializedTpe =
+      if refusalToMaterialize(tTpe.dealias) != null then tTpe
+      else curriedType(constructorClauses(componentsOf(tTpe).head), tTpe)
 
     val components = componentsOf(tTpe)
 
@@ -669,12 +678,14 @@ object Done:
       metaTypeOf(tSymbol),
       Expr.ofRefinedTuple(operations),
       handlersTuple.asType,
+      materializedTpe.asType,
     ).runtimeChecked match
       case (
             '[type label <: String; label],
             '[type meta <: Tuple; meta],
             '{ type operations <: Tuple; $operationsExpr: operations },
             '[type handlers <: Tuple; handlers],
+            '[materialized],
           ) =>
         '{
           new DoneImpl[T, label, meta, operations]($operationsExpr).asInstanceOf[
@@ -683,6 +694,7 @@ object Done:
               type Metadata = meta
               type Operations = operations
               type Handlers = handlers
+              type Materialized = materialized
             },
           ]
         }
@@ -707,11 +719,14 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]; a `var` expects a [[Var]]. The handler of a `def` runs on every
    * call, the one of a `val` once, when the instance is created. [[Done.Handlers]] is the precise expected
    * type, and the tuple is checked against it at compile time via `<:<`.
+   *
+   * For a class with constructor parameters the result is a function which takes them and returns a `Target`, see
+   * [[Done.Materialized]]: `handlers.materializeTo[X](4)`. Default arguments of the constructor are not applied.
    */
   transparent inline def materializeTo[Target: Done.Of as done](
     using Done.ValidHandlers[done.Operations, done.Handlers, Handlers],
-  ): Target =
-    ${ materializeImpl[Target, Handlers]('handlers) }
+  ): done.Materialized =
+    ${ materializeImpl[Target, Handlers, done.Materialized]('handlers) }
 
 // $COVERAGE-OFF$
 /** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased, `null` if it can. */
@@ -781,12 +796,25 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
     .findOrNull(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
     .?>(base => s"trait ${base.name} has parameters")
 
+  // the function `materializeTo` returns passes every argument of a plain list through
+  def unsupportedConstructor =
+    val clauses = constructorClauses(tTpe)
+    val types = clauses.flatMap(_.paramTypes)
+    if clauses.exists(_.isImplicit) then "class has a constructor with a using clause"
+    else if types.exists { case ByNameType(_) => true; case _ => false } then
+      "class has a by-name constructor parameter"
+    else if types.exists(_.typeSymbol == defn.RepeatedParamClass) then "class has a repeated constructor parameter"
+    else if clauses.exists(_.paramTypes.size > 22) then "class has more than 22 constructor parameters in a list"
+    else if clauses.isEmpty then null
+    else
+      unsupportedReason(tTpe.memberType(targetSymbol.primaryConstructor)).?>(reason =>
+        s"class has a constructor which $reason",
+      )
+
   def ofClass =
     if targetSymbol.flags.is(Flags.Final) then "only traits or non-final classes are supported"
     else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then "class has a private constructor"
-    else if valueParams(targetSymbol).nonEmpty then
-      s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported"
-    else null
+    else unsupportedConstructor
 
   // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
   def ofTargetName =
@@ -802,10 +830,10 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
 }
 
-@publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](
+@publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type, Out: Type](
   handlers: Expr[Handlers],
 )(using quotes: Quotes,
-): Expr[Target] = {
+): Expr[Out] = {
   import quotes.reflect.*
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
@@ -937,12 +965,27 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
       if sym.isValDef then ValDef(sym, Some(body(Nil)))
       else DefDef(sym, argss => Some(body(argss)))
 
-  val clsDef = ClassDef(clsSym, parents, memberDefs)
-  val instance = Typed(
-    Apply(Select(New(TypeIdent(clsSym)), clsSym.primaryConstructor), Nil),
-    TypeTree.of[Target],
-  )
-  Block(List(clsDef), instance).asExprOf[Target]
+  /** The implementation whose superclass is given `arguments`, one list for each of `clauses`. */
+  def instance(arguments: List[List[Term]]): Term =
+    val allParents =
+      if arguments.isEmpty then parents
+      else
+        val superClass = components.head
+        val constructor = New(Inferred(superClass)).select(superClass.typeSymbol.primaryConstructor)
+        val typed =
+          if superClass.typeArgs.isEmpty then constructor else constructor.appliedToTypes(superClass.typeArgs)
+        arguments.foldLeft(typed)(_.appliedToArgs(_)) :: parents.tail
+    val created = Apply(Select(New(TypeIdent(clsSym)), clsSym.primaryConstructor), Nil)
+    Block(List(ClassDef(clsSym, allParents, memberDefs)), Typed(created, TypeTree.of[Target]))
+
+  def constructors(owner: Symbol, clauses: List[MethodType], arguments: List[List[Term]]): Term = clauses match
+    case Nil => instance(arguments).changeOwner(owner)
+    case clause :: rest =>
+      val tpe = MethodType(clause.paramNames)(_ => clause.paramTypes, _ => curriedType(rest, TypeRepr.of[Target]))
+      Lambda(owner, tpe, (lambda, params) => constructors(lambda, rest, arguments :+ params.map(_.asInstanceOf[Term])))
+
+  val clauses = constructorClauses(components.head)
+  (if clauses.isEmpty then instance(Nil) else constructors(Symbol.spliceOwner, clauses, Nil)).asExprOf[Out]
 }
 // $COVERAGE-ON$
 
