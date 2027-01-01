@@ -40,7 +40,7 @@ class DoneKnownGapsTest extends munit.FunSuite:
       "Tuple1((args: (s: String)) => args.s.toUpperCase.nn).materializeTo[Service]: Unit",
     )
 
-  test("a type with an abstract type member can be materialized".fail):
+  test("a type with an abstract type member can be materialized"):
     assertCompiles(
       """trait Service:
         |  type Out

@@ -1,7 +1,7 @@
 package halotukozak.made
 
-import language.experimental.captureChecking
-import language.experimental.separationChecking
+// no capture checking: `Done.Shape` holds function types, which get fresh capture sets on every recheck, and then
+// `materializeTo` does not typecheck in a capture checked file
 
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
 import scala.quoted.*
@@ -66,6 +66,12 @@ sealed trait Done:
   type Operations <: Tuple
 
   def operations: Operations
+
+  /**
+   * The handlers [[materializeTo]] takes, one per overridable operation, or `Nothing` if `T` cannot be
+   * materialized.
+   */
+  type Shape <: Tuple
 
   /** Path-dependent evidence that [[Metadata]] is a tuple of `Meta` entries. */
   inline given Metadata containsOnly Meta = containsOnly.refl
@@ -441,7 +447,7 @@ object Done:
         case _ => function(term)
     }
 
-    val operations =
+    val mirrored =
       for
         member <- userDeclaredMembers(tTpe)
         if !isVarSetter(member)
@@ -513,7 +519,24 @@ object Done:
             .foldRight(TypeRepr.of[EmptyTuple]): (n, acc) =>
               TypeRepr.of[*:].appliedTo(List(ConstantType(IntConstant(n)), acc))
             .asType
-        (
+        def handler: TypeRepr = {
+          val result = if resultTpe =:= TypeRepr.of[Unit] then TypeRepr.of[Any] else resultTpe
+          if member.flags.is(Flags.Mutable) then
+            resultTpe.asType match
+              case '[o] => TypeRepr.of[Var[o]]
+          else if hasTypeParams then handlerType('{ null.asInstanceOf[T] }.asTerm.select(member))
+          else
+            result.asType match
+              case '[r] =>
+                if params.isEmpty then TypeRepr.of[() => r]
+                else
+                  val names = tupleOf(params.map(param => TypeRepr.of(using param.name)))
+                  val types = tupleOf(params.map(param => handlerParamType(TypeRepr.of(using param.tpe))))
+                  (names.asType, types.asType).runtimeChecked match
+                    case ('[type n <: Tuple; n], '[type t <: Tuple; t]) => TypeRepr.of[NamedTuple[n, t] => r]
+        }
+        val shapeEntry = Option.when(isOverridable(member))(handler)
+        val operation = (
           labelTypeOf(member, member.name),
           metaTypeOf(member),
           outputTpe,
@@ -646,16 +669,24 @@ object Done:
             if member.flags.is(Flags.Mutable) then variable
             else if hasTypeParams then generic
             else monomorphic
+        (operation, shapeEntry)
+
+    val operations = mirrored.map(_._1)
+    val shape =
+      if refusalToMaterialize(tTpe.dealias).isDefined then TypeRepr.of[Nothing]
+      else tupleOf(mirrored.flatMap(_._2))
 
     (
       labelTypeOf(tSymbol, nameOf[T]),
       metaTypeOf(tSymbol),
       Expr.ofRefinedTuple(operations),
+      shape.asType,
     ).runtimeChecked match
       case (
             '[type label <: String; label],
             '[type meta <: Tuple; meta],
             '{ type operations <: Tuple; $operationsExpr: operations },
+            '[type shape <: Tuple; shape],
           ) =>
         '{
           new DoneImpl[T, label, meta, operations]($operationsExpr).asInstanceOf[
@@ -663,6 +694,7 @@ object Done:
               type Label = label
               type Metadata = meta
               type Operations = operations
+              type Shape = shape
             },
           ]
         }
@@ -670,20 +702,22 @@ object Done:
 // $COVERAGE-ON$
 
 @implicitNotFound(
-  "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Handlers}\n" +
-    "  Expected: Done.HandlersOf[${Ops}]\n" + "Each operation needs one handler (in declaration order):\n" +
-    "  • parameterless op  → () => OutType\n" +
+  "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Handlers}\n" + "  Expected: ${Shape}\n" +
+    "Each operation needs one handler (in declaration order):\n" + "  • parameterless op  → () => OutType\n" +
     "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
     "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
     "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
 )
-sealed trait ValidHandlers[Ops <: Tuple, Handlers <: Tuple]
+sealed trait ValidHandlers[Ops <: Tuple, Shape <: Tuple, Handlers <: Tuple]
 object ValidHandlers:
-  private val reusable = new ValidHandlers[EmptyTuple, EmptyTuple] {}
+  private val reusable = new ValidHandlers[EmptyTuple, EmptyTuple, EmptyTuple] {}
 
-  def refl[Ops <: Tuple, Handlers <: Tuple]: ValidHandlers[Ops, Handlers] =
-    reusable.asInstanceOf[ValidHandlers[Ops, Handlers]]
-  inline given [Ops <: Tuple, H <: Tuple](using inline ev: H <:< Done.HandlersOf[Ops]): ValidHandlers[Ops, H] = refl
+  def refl[Ops <: Tuple, Shape <: Tuple, Handlers <: Tuple]: ValidHandlers[Ops, Shape, Handlers] =
+    reusable.asInstanceOf[ValidHandlers[Ops, Shape, Handlers]]
+  inline given [Ops <: Tuple, S <: Tuple, H <: Tuple](using inline ev: H <:< S): ValidHandlers[Ops, S, H] = refl
+
+  // lets the macro explain why the type cannot be materialized
+  inline given refused[Ops <: Tuple, H <: Tuple]: ValidHandlers[Ops, Nothing, H] = refl
 
 extension [Handlers <: Tuple](handlers: Handlers)
   /**
@@ -695,11 +729,49 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
    * alias encodes the precise expected type, and is checked at compile time via `=:=`.
    */
-  transparent inline def materializeTo[Target: Done.Of as done](using ValidHandlers[done.Operations, Handlers])
-    : Target =
+  transparent inline def materializeTo[Target: Done.Of as done](
+    using ValidHandlers[done.Operations, done.Shape, Handlers],
+  ): Target =
     ${ materializeImpl[Target, Handlers]('handlers) }
 
 // $COVERAGE-OFF$
+/** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased. */
+private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Option[String] = {
+  import quotes.reflect.*
+
+  val targetSymbol = tTpe.typeSymbol
+  def isImplementable = tTpe match
+    case _: TypeRef | _: AppliedType => targetSymbol.isClassDef
+    case _ => false
+
+  def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
+
+  def ofTrait = tTpe.baseClasses
+    .find(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
+    .map(base => s"trait ${base.name} has parameters")
+
+  def ofClass =
+    if targetSymbol.flags.is(Flags.Final) then Some("only traits or non-final classes are supported")
+    else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then Some("class has a private constructor")
+    else
+      Option.when(valueParams(targetSymbol).nonEmpty)(
+        s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
+      )
+
+  // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
+  def ofTargetName =
+    val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
+    tTpe.userDeclaredMembers
+      .filter(isOverridable(_))
+      .find(_.hasAnnotation(targetName))
+      .map(member => s"method ${member.name} has a @targetName")
+
+  if !isImplementable then Some("only a trait or a class can be implemented")
+  // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
+  else if targetSymbol.flags.is(Flags.Sealed) then Some("sealed types cannot be implemented")
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass).orElse(ofTargetName)
+}
+
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](
   handlers: Expr[Handlers],
 )(using quotes: Quotes,
@@ -708,42 +780,11 @@ extension [Handlers <: Tuple](handlers: Handlers)
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
 
-  def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+  refusalToMaterialize(tTpe).foreach: reason =>
+    report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
-  tTpe match
-    case _: TypeRef | _: AppliedType if tTpe.typeSymbol.isClassDef => ()
-    case _ => refuse("only a trait or a class can be implemented")
-
-  val targetSymbol = tTpe.typeSymbol
-  val isTrait = targetSymbol.flags.is(Flags.Trait)
-
-  // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
-  if targetSymbol.flags.is(Flags.Sealed) then refuse("sealed types cannot be implemented")
-
-  def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
-
-  if isTrait then
-    tTpe.baseClasses
-      .find(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
-      .foreach: base =>
-        refuse(s"trait ${base.name} has parameters")
-  else
-    if targetSymbol.flags.is(Flags.Final) then refuse("only traits or non-final classes are supported")
-    if targetSymbol.primaryConstructor.flags.is(Flags.Private) then refuse("class has a private constructor")
-    val ctorParams = valueParams(targetSymbol)
-    if ctorParams.nonEmpty then
-      refuse(
-        s"class has constructor parameters (${ctorParams.map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
-      )
-
+  val isTrait = tTpe.typeSymbol.flags.is(Flags.Trait)
   val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
-
-  // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
-  val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
-  members
-    .find(_.hasAnnotation(targetName))
-    .foreach: member =>
-      report.errorAndAbort(s"Cannot materialize ${tTpe.show}: method ${member.name} has a @targetName")
 
   val parents =
     if isTrait then List(TypeTree.of[Object], Inferred(tTpe))
@@ -883,7 +924,7 @@ private final class DoneImpl[T, L <: String, M <: Tuple, Ops <: Tuple](val opera
   type Metadata = M
   type Operations = Ops
 
-private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) -> Out)
+private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: IE, invoke: (Outer, Tuple) => Out)
   extends DoneOperation:
   type OuterType = Outer
   type Receiver = Outer
@@ -894,7 +935,7 @@ private final class DoneOperationImpl[Outer, Out, IE <: Tuple](val inputElems: I
 private final class GenericDoneOperationImpl[Outer, Out, IE <: Tuple, H](
   val inputElems: IE,
   functions: List[Boolean],
-  invoke: (Outer, Tuple) -> Out,
+  invoke: (Outer, Tuple) => Out,
 ) extends DoneOperation.Generic:
   type OuterType = Outer
   type Receiver = Outer
@@ -912,7 +953,7 @@ private final class GenericDoneOperationImpl[Outer, Out, IE <: Tuple, H](
       else () => next(args)
     function(functions, EmptyTuple).asInstanceOf[H]
 
-private final class VarDoneOperationImpl[Outer, Out](invoke: Outer -> Out, assign: (Outer, Out) -> Unit)
+private final class VarDoneOperationImpl[Outer, Out](invoke: Outer => Out, assign: (Outer, Out) => Unit)
   extends DoneOperation.Variable:
   type OuterType = Outer
   type Receiver = Outer
@@ -922,7 +963,7 @@ private final class VarDoneOperationImpl[Outer, Out](invoke: Outer -> Out, assig
   def apply(outer: Outer, args: Args): Out = invoke(outer)
   def set(outer: Outer, value: Out): Unit = assign(outer, value)
 
-private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) extends DoneOperation.EmptyApply:
+private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer => Out) extends DoneOperation.EmptyApply:
   type OuterType = Outer
   type Receiver = Outer
   type OutputType = Out
@@ -932,7 +973,7 @@ private final class EmptyDoneOperationImpl[Outer, Out](invoke: Outer -> Out) ext
 
 private final class SingleDoneOperationImpl[Outer, Out, ArgT](
   val inputElems: InputElem.Of[ArgT] *: EmptyTuple,
-  invoke: (Outer, Tuple) -> Out,
+  invoke: (Outer, Tuple) => Out,
 ) extends DoneOperation.SingleApply:
   type OuterType = Outer
   type Receiver = Outer
