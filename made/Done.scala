@@ -1,6 +1,6 @@
 package halotukozak.made
 
-// no capture checking: `Done.Shape` holds function types, which get fresh capture sets on every recheck, and then
+// no capture checking: `Done.Handlers` holds function types, which get fresh capture sets on every recheck, and then
 // `materializeTo` does not typecheck in a capture checked file
 
 import scala.annotation.{implicitNotFound, publicInBinary, tailrec}
@@ -71,7 +71,7 @@ sealed trait Done:
    * The handlers [[materializeTo]] takes, one per overridable operation, or `Nothing` if `T` cannot be
    * materialized.
    */
-  type Shape <: Tuple
+  type Handlers <: Tuple
 
   /** Path-dependent evidence that [[Metadata]] is a tuple of `Meta` entries. */
   inline given Metadata containsOnly Meta = containsOnly.refl
@@ -535,7 +535,7 @@ object Done:
                   (names.asType, types.asType).runtimeChecked match
                     case ('[type n <: Tuple; n], '[type t <: Tuple; t]) => TypeRepr.of[NamedTuple[n, t] => r]
         }
-        val shapeEntry = Option.when(isOverridable(member))(handler)
+        val handlerEntry = Option.when(isOverridable(member))(handler)
         val operation = (
           labelTypeOf(member, member.name),
           metaTypeOf(member),
@@ -669,10 +669,10 @@ object Done:
             if member.flags.is(Flags.Mutable) then variable
             else if hasTypeParams then generic
             else monomorphic
-        (operation, shapeEntry)
+        (operation, handlerEntry)
 
     val operations = mirrored.map(_._1)
-    val shape =
+    val handlersTuple =
       if refusalToMaterialize(tTpe.dealias).isDefined then TypeRepr.of[Nothing]
       else tupleOf(mirrored.flatMap(_._2))
 
@@ -680,13 +680,13 @@ object Done:
       labelTypeOf(tSymbol, nameOf[T]),
       metaTypeOf(tSymbol),
       Expr.ofRefinedTuple(operations),
-      shape.asType,
+      handlersTuple.asType,
     ).runtimeChecked match
       case (
             '[type label <: String; label],
             '[type meta <: Tuple; meta],
             '{ type operations <: Tuple; $operationsExpr: operations },
-            '[type shape <: Tuple; shape],
+            '[type handlers <: Tuple; handlers],
           ) =>
         '{
           new DoneImpl[T, label, meta, operations]($operationsExpr).asInstanceOf[
@@ -694,7 +694,7 @@ object Done:
               type Label = label
               type Metadata = meta
               type Operations = operations
-              type Shape = shape
+              type Handlers = handlers
             },
           ]
         }
@@ -702,18 +702,18 @@ object Done:
 // $COVERAGE-ON$
 
 @implicitNotFound(
-  "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Handlers}\n" + "  Expected: ${Shape}\n" +
+  "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Found}\n" + "  Expected: ${Expected}\n" +
     "Each operation needs one handler (in declaration order):\n" + "  • parameterless op  → () => OutType\n" +
     "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
     "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
     "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
 )
-sealed trait ValidHandlers[Ops <: Tuple, Shape <: Tuple, Handlers <: Tuple]
+sealed trait ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]
 object ValidHandlers:
   private val reusable = new ValidHandlers[EmptyTuple, EmptyTuple, EmptyTuple] {}
 
-  def refl[Ops <: Tuple, Shape <: Tuple, Handlers <: Tuple]: ValidHandlers[Ops, Shape, Handlers] =
-    reusable.asInstanceOf[ValidHandlers[Ops, Shape, Handlers]]
+  def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] =
+    reusable.asInstanceOf[ValidHandlers[Ops, Expected, Found]]
   inline given [Ops <: Tuple, S <: Tuple, H <: Tuple](using inline ev: H <:< S): ValidHandlers[Ops, S, H] = refl
 
   // lets the macro explain why the type cannot be materialized
@@ -726,11 +726,11 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
    * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
    * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]; a `var` expects a [[Var]]. The handler of a `def` runs on every
-   * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
-   * alias encodes the precise expected type, and is checked at compile time via `=:=`.
+   * call, the one of a `val` once, when the instance is created. [[Done.Handlers]] is the precise expected
+   * type, and the tuple is checked against it at compile time via `<:<`.
    */
   transparent inline def materializeTo[Target: Done.Of as done](
-    using ValidHandlers[done.Operations, done.Shape, Handlers],
+    using ValidHandlers[done.Operations, done.Handlers, Handlers],
   ): Target =
     ${ materializeImpl[Target, Handlers]('handlers) }
 
