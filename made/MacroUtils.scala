@@ -190,7 +190,12 @@ private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.Ty
         else if bounds.exists(dependsOnParam) then "has a type that depends on a parameter"
         else go(result, inner, methods)
       case method @ MethodType(_, params, result) =>
-        if params.exists(dependsOnParam) then "has a type that depends on a parameter"
+        // quotes has no other way to tell that a parameter is erased
+        val erased = params.exists:
+          case AnnotatedType(_, annotation) => annotation.tpe.typeSymbol.name == "ErasedParam"
+          case _ => false
+        if erased then "has an erased parameter"
+        else if params.exists(dependsOnParam) then "has a type that depends on a parameter"
         else go(result, polys, method :: methods)
       case other => if dependsOnParam(other) then "has a type that depends on a parameter" else null
   go(tpe, Nil, Nil)

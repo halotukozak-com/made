@@ -176,7 +176,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Done.derived[Service[?]]: Unit",
     )
 
-  test("an erased parameter is refused with a reason".fail):
+  test("an erased parameter is refused with a reason"):
     assertRefused(
       """import language.experimental.erasedDefinitions
         |trait Service:
