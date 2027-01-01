@@ -416,13 +416,16 @@ object Done:
           case other => if refersToParam(other, methods.contains) then refuse("has a type that depends on a parameter")
       go(tpe, Nil, Nil)
 
-    def tupleOf(types: List[TypeRepr]): TypeRepr = types.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
-      TypeRepr.of[*:].appliedTo(List(head, tail))
+    /** `() => result`, or a function of the named tuple of the parameters. */
+    def functionType(names: List[String], types: List[TypeRepr], result: TypeRepr): TypeRepr =
+      if names.isEmpty then TypeRepr.of[Function0].appliedTo(result)
+      else TypeRepr.of[Function1].appliedTo(List(namedTupleOf(names, types), result))
 
     /** The type of the method's handler from `term`, which is the method applied to the preceding clauses. */
     def handlerType(term: Term): TypeRepr = {
       // the parameter lists up to the next type parameters, which become one function
-      def values(term: Term, names: List[String], types: List[TypeRepr]): (args: Option[TypeRepr], result: TypeRepr) =
+      def values(term: Term, names: List[String], types: List[TypeRepr])
+        : (names: List[String], types: List[TypeRepr], result: TypeRepr) =
         term.tpe.widenTermRefByName match
           case MethodType(paramNames, paramTypes, _) =>
             values(
@@ -435,19 +438,7 @@ object Done:
               case _: PolyType => handlerType(term)
               case tpe if tpe.widenByName =:= TypeRepr.of[Unit] => TypeRepr.of[Any]
               case tpe => tpe.widenByName
-            val namesTpe = tupleOf(names.map(name => ConstantType(StringConstant(name))))
-            (namesTpe.asType, tupleOf(types).asType).runtimeChecked match
-              case ('[type n <: Tuple; n], '[type t <: Tuple; t]) =>
-                (args = Option.when(names.nonEmpty)(TypeRepr.of[NamedTuple[n, t]]), result = result)
-
-      def function(term: Term): TypeRepr =
-        val (args, result) = values(term, Nil, Nil)
-        result.asType match
-          case '[r] =>
-            args.map(_.asType) match
-              case None => TypeRepr.of[() => r]
-              case Some('[a]) => TypeRepr.of[a => r]
-              case Some(_) => wontHappen
+            (names = names, types = types, result = result)
 
       term.tpe.widenTermRefByName match
         case poly: PolyType =>
@@ -455,12 +446,15 @@ object Done:
             _ => poly.paramTypes.map(_.asInstanceOf[TypeBounds]),
             applied =>
               // the `apply` of a polymorphic function type is a method, not a function
-              val (args, result) =
+              val (names, types, result) =
                 values(term.appliedToTypes(List.tabulate(poly.paramNames.size)(applied.param)), Nil, Nil)
+              val args = Option.when(names.nonEmpty)(namedTupleOf(names, types))
               MethodType(args.toList.map(_ => "args"))(_ => args.toList, _ => result),
           )
           Refinement(TypeRepr.of[PolyFunction], "apply", applyTpe)
-        case _ => function(term)
+        case _ =>
+          val (names, types, result) = values(term, Nil, Nil)
+          functionType(names, types, result)
     }
 
     val mirrored =
@@ -530,24 +524,17 @@ object Done:
         // defs / vals and `List(Nil)` for an empty-parens `def f()`, so this faithfully
         // distinguishes the two shapes while keeping `InputElems` flattened.
         val paramListSizes: List[Int] = member.paramSymss.filterNot(_.exists(_.isType)).map(_.size)
-        val paramListsType: Type[?] =
-          paramListSizes
-            .foldRight(TypeRepr.of[EmptyTuple]): (n, acc) =>
-              TypeRepr.of[*:].appliedTo(List(ConstantType(IntConstant(n)), acc))
-            .asType
+        val paramListsType: Type[?] = tupleOf(paramListSizes.map(n => ConstantType(IntConstant(n)))).asType
         def handler: TypeRepr = {
           val result = if resultTpe =:= TypeRepr.of[Unit] then TypeRepr.of[Any] else resultTpe
           if member.flags.is(Flags.Mutable) then TypeRepr.of[Var].appliedTo(resultTpe)
           else if hasTypeParams then handlerType('{ null.asInstanceOf[T] }.asTerm.select(member))
           else
-            result.asType match
-              case '[r] =>
-                if params.isEmpty then TypeRepr.of[() => r]
-                else
-                  val names = tupleOf(params.map(param => TypeRepr.of(using param.name)))
-                  val types = tupleOf(params.map(param => handlerParamType(TypeRepr.of(using param.tpe))))
-                  (names.asType, types.asType).runtimeChecked match
-                    case ('[type n <: Tuple; n], '[type t <: Tuple; t]) => TypeRepr.of[NamedTuple[n, t] => r]
+            functionType(
+              clauses.collect { case Right(method) => method.paramNames }.flatten,
+              params.map(param => handlerParamType(TypeRepr.of(using param.tpe))),
+              result,
+            )
         }
         val handlerEntry = Option.when(isOverridable(member))(handler)
         val operation = (
@@ -923,10 +910,7 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
         else
           val names = params.map((name, _) => ConstantType(StringConstant(name)))
           val types = params.map((_, tpe) => handlerParamType(tpe))
-          // there is no `TupleN` class for more than 22 elements
-          def tupleType(elements: List[TypeRepr]) = elements.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
-            TypeRepr.of[*:].appliedTo(List(head, tail))
-          (tupleType(names).asType, tupleType(types).asType) match
+          (tupleOf(names).asType, tupleOf(types).asType) match
             case ('[type names <: Tuple; names], '[type types <: Tuple; types]) =>
               val argsTuple = Expr.ofTupleFromSeq(arguments.map(_.asExpr))
               '{
