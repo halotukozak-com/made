@@ -317,7 +317,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a concrete var needs no handler".fail):
+  test("a concrete var needs no handler"):
     assertCompiles(
       """trait Service:
         |  var x: Int = 0
@@ -358,7 +358,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Done.derived[Service]: Unit",
     )
 
-  test("a member named like a default accessor is not dropped".fail):
+  test("a member named like a default accessor is not dropped"):
     assertCompiles(
       """trait Service:
         |  def `a$default$2`: Int""".stripMargin,
