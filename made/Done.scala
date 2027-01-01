@@ -537,9 +537,7 @@ object Done:
             .asType
         def handler: TypeRepr = {
           val result = if resultTpe =:= TypeRepr.of[Unit] then TypeRepr.of[Any] else resultTpe
-          if member.flags.is(Flags.Mutable) then
-            resultTpe.asType match
-              case '[o] => TypeRepr.of[Var[o]]
+          if member.flags.is(Flags.Mutable) then TypeRepr.of[Var].appliedTo(resultTpe)
           else if hasTypeParams then handlerType('{ null.asInstanceOf[T] }.asTerm.select(member))
           else
             result.asType match
