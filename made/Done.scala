@@ -416,11 +416,6 @@ object Done:
           case other => if refersToParam(other, methods.contains) then refuse("has a type that depends on a parameter")
       go(tpe, Nil, Nil)
 
-    /** `() => result`, or a function of the named tuple of the parameters. */
-    def functionType(names: List[String], types: List[TypeRepr], result: TypeRepr): TypeRepr =
-      if names.isEmpty then TypeRepr.of[Function0].appliedTo(result)
-      else TypeRepr.of[Function1].appliedTo(List(namedTupleOf(names, types), result))
-
     /** The type of the method's handler from `term`, which is the method applied to the preceding clauses. */
     def handlerType(term: Term): TypeRepr = {
       // the parameter lists up to the next type parameters, which become one function
@@ -674,8 +669,8 @@ object Done:
 
     val operations = mirrored.map(_._1)
     val handlersTuple =
-      if refusalToMaterialize(tTpe.dealias).isDefined then TypeRepr.of[Nothing]
-      else tupleOf(mirrored.flatMap(_._2))
+      if refusalToMaterialize(tTpe.dealias) == null then tupleOf(mirrored.flatMap(_._2))
+      else TypeRepr.of[Nothing]
 
     (
       labelTypeOf(
@@ -731,9 +726,9 @@ extension [Handlers <: Tuple](handlers: Handlers)
     ${ materializeImpl[Target, Handlers]('handlers) }
 
 // $COVERAGE-OFF$
-/** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased. */
-private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Option[String] =
-  componentsOf(tTpe).iterator.flatMap(refusalToImplement(_)).nextOption()
+/** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased, `null` if it can. */
+private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] =
+  componentsOf(tTpe).iterator.map(refusalToImplement(_)).findOrNull(_ != null)
 
 /** The traits and classes of an intersection, a class first. Any other type is its own only component. */
 private def componentsOf(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): List[quotes.reflect.TypeRepr] = {
@@ -792,7 +787,7 @@ private def operationMembers(
         .map(merge)
 }
 
-private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Option[String] = {
+private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {
   import quotes.reflect.*
 
   val targetSymbol = tTpe.typeSymbol
@@ -803,29 +798,28 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   def valueParams(cls: Symbol) = cls.primaryConstructor.paramSymss.flatten.filterNot(_.isType)
 
   def ofTrait = tTpe.baseClasses
-    .find(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
-    .map(base => s"trait ${base.name} has parameters")
+    .findOrNull(base => base.flags.is(Flags.Trait) && valueParams(base).nonEmpty)
+    .?>(base => s"trait ${base.name} has parameters")
 
   def ofClass =
-    if targetSymbol.flags.is(Flags.Final) then Some("only traits or non-final classes are supported")
-    else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then Some("class has a private constructor")
-    else
-      Option.when(valueParams(targetSymbol).nonEmpty)(
-        s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported",
-      )
+    if targetSymbol.flags.is(Flags.Final) then "only traits or non-final classes are supported"
+    else if targetSymbol.primaryConstructor.flags.is(Flags.Private) then "class has a private constructor"
+    else if valueParams(targetSymbol).nonEmpty then
+      s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported"
+    else null
 
   // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
   def ofTargetName =
     val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
     tTpe.userDeclaredMembers
       .filter(isOverridable(_))
-      .find(_.hasAnnotation(targetName))
-      .map(member => s"method ${member.name} has a @targetName")
+      .findOrNull(_.hasAnnotation(targetName))
+      .?>(member => s"method ${member.name} has a @targetName")
 
-  if !isImplementable then Some("only a trait or a class can be implemented")
+  if !isImplementable then "only a trait or a class can be implemented"
   // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
-  else if targetSymbol.flags.is(Flags.Sealed) then Some("sealed types cannot be implemented")
-  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass).orElse(ofTargetName)
+  else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
 }
 
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](
@@ -836,8 +830,9 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
 
-  refusalToMaterialize(tTpe).foreach: reason =>
-    report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+  refusalToMaterialize(tTpe) match
+    case null => ()
+    case reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
   def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
