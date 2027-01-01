@@ -67,10 +67,25 @@ private[made] def reportOnDuplicates(labels: Seq[(label: String, original: Strin
 private[made] def byNameAsThunk(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
   import quotes.reflect.*
   tpe match
-    case ByNameType(underlying) =>
-      underlying.asType match
-        case '[t] => TypeRepr.of[halotukozak.made.ByName[t]]
+    case ByNameType(underlying) => TypeRepr.of[halotukozak.made.ByName].appliedTo(underlying)
     case other => other
+
+// there is no `TupleN` class for more than 22 elements, so tuple types are built from `*:`
+private[made] def tupleOf(using quotes: Quotes)(types: List[quotes.reflect.TypeRepr]): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  types.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
+    TypeRepr.of[*:].appliedTo(List(head, tail))
+
+private[made] def namedTupleOf(
+  using quotes: Quotes,
+)(
+  names: List[String],
+  types: List[quotes.reflect.TypeRepr],
+): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  TypeRepr
+    .of[NamedTuple.NamedTuple]
+    .appliedTo(List(tupleOf(names.map(name => ConstantType(StringConstant(name)))), tupleOf(types)))
 
 // a handler takes a repeated parameter as a `Seq`
 private[made] def handlerParamType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
