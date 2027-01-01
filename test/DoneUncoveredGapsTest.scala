@@ -317,7 +317,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a concrete var needs no handler".fail):
+  test("a concrete var needs no handler"):
     assertCompiles(
       """trait Service:
         |  var x: Int = 0
