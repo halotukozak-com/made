@@ -135,7 +135,7 @@ class DonePolymorphicTest extends munit.FunSuite:
         assertEquals(empty.bind(generics)[Int](), Nil)
         unit.bind(generics)[Int]((a = 1))
 
-  test("higher-kinded and self-referring type parameters are compile errors"):
+  test("methods with unsupported signatures are compile errors"):
     val higherKinded = scala.compiletime.testing.typeCheckErrors(
       """
         trait X:
@@ -160,6 +160,56 @@ class DonePolymorphicTest extends munit.FunSuite:
       """,
     )
     assert(dependent.exists(_.message.contains("depends on a parameter")), dependent)
+    val monomorphicDependent = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(d: Dependency): d.T
+        Done.derived[X]
+      """,
+    )
+    assert(monomorphicDependent.exists(_.message.contains("depends on a parameter")), monomorphicDependent)
+
+  test("methods with types depending on a parameter are compile errors"):
+    val singletonParam = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: String)(b: a.type): Int
+        Done.derived[X]
+      """,
+    )
+    assert(singletonParam.exists(_.message.contains("depends on a parameter")), singletonParam)
+    val singletonResult = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: AnyRef): a.type
+        Done.derived[X]
+      """,
+    )
+    assert(singletonResult.exists(_.message.contains("depends on a parameter")), singletonResult)
+    val pathResult = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(d: Dependency): d.T
+        Done.derived[X]
+      """,
+    )
+    assert(pathResult.exists(_.message.contains("depends on a parameter")), pathResult)
+    val pathParam = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(d: Dependency)(t: d.T): Unit
+        Done.derived[X]
+      """,
+    )
+    assert(pathParam.exists(_.message.contains("depends on a parameter")), pathParam)
+    val usingClause = scala.compiletime.testing.typeCheckErrors(
+      """
+        trait X:
+          def f(a: String)(using Ordering[a.type]): Int
+        Done.derived[X]
+      """,
+    )
+    assert(usingClause.exists(_.message.contains("depends on a parameter")), usingClause)
 
   test("a repeated parameter of a method with type parameters is taken as a Seq"):
     val repeated = Tuple1([A] => (args: (as: Seq[A])) => args.as.size).materializeTo[Repeated]

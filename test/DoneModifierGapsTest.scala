@@ -95,32 +95,3 @@ class DoneModifierGapsTest extends munit.FunSuite:
       """trait Service:
         |  inline def f(a: Int): Int""".stripMargin,
     )
-
-  test("a parameter typed by the singleton type of another is refused with a reason".fail):
-    assertRefused(
-      """trait Service:
-        |  def f(a: String)(b: a.type): Int""".stripMargin,
-    )
-
-  test("a path-dependent result type is refused with a reason".fail):
-    assertRefused(
-      """trait Key:
-        |  type Value
-        |trait Service:
-        |  def f(k: Key): k.Value""".stripMargin,
-    )
-
-  test("a path-dependent parameter type is refused with a reason".fail):
-    assertRefused(
-      """trait Key:
-        |  type Value
-        |trait Service:
-        |  def f(k: Key)(v: k.Value): Unit""".stripMargin,
-    )
-
-  test("a using clause depending on a parameter is refused with a reason".fail):
-    assertRefused(
-      """trait Show[A]
-        |trait Service:
-        |  def f(a: String)(using Show[a.type]): Int""".stripMargin,
-    )
