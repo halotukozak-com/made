@@ -110,7 +110,7 @@ class DoneWorkingFormsTest extends munit.FunSuite:
     assertEquals(service.f, 1)
 
   // an `object` is a member of the type, but there is nothing to implement
-  test("a nested object needs no handler".fail):
+  test("a nested object needs no handler"):
     val errors = compileErrors("Tuple1(() => 1).materializeTo[WorkingNestedObject]")
 
     assert(errors.isEmpty, errors)
