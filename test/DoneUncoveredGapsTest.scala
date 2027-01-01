@@ -96,7 +96,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Done.derived[Service]: Unit",
     )
 
-  test("a parameter typed by a nested class can be derived".fail):
+  test("a parameter typed by a nested class can be derived"):
     assertCompiles(
       """trait Service:
         |  class In
@@ -104,7 +104,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Done.derived[Service]: Unit",
     )
 
-  test("a result typed by a nested class can be materialized".fail):
+  test("a result typed by a nested class can be materialized"):
     assertCompiles(
       """trait Service:
         |  class In
