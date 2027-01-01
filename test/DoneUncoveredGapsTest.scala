@@ -82,14 +82,14 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1((get = () => (), set = (a: Unit) => ())).materializeTo[Service]: Unit",
     )
 
-  test("a val of a literal type can be materialized".fail):
+  test("a val of a literal type can be materialized"):
     assertCompiles(
       """trait Service:
         |  val x: 1""".stripMargin,
       "Tuple1((() => 1): () => 1).materializeTo[Service]: Unit",
     )
 
-  test("a var of a literal type can be derived".fail):
+  test("a var of a literal type can be derived"):
     assertCompiles(
       """trait Service:
         |  var x: 1""".stripMargin,
