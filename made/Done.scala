@@ -273,7 +273,7 @@ object Done:
   opaque type ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple] = Null
   object ValidHandlers:
     def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] = null
-    given [Ops <: Tuple, S <: Tuple, H <: Tuple](using H <:< S): ValidHandlers[Ops, S, H] = refl
+    given [Ops <: Tuple, S <: Tuple, H <: S] => ValidHandlers[Ops, S, H] = refl
 
   type Of[T] = Done { type Type = T }
 
