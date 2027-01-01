@@ -113,44 +113,60 @@ private[made] def memberClauses(
     split(tpe.memberType(member).widenByName, Nil)
 }
 
-/** Whether `tpe` may mention a parameter of a lambda accepted by `binder`. */
-private[made] def refersToParam(
-  using quotes: Quotes,
-)(
-  tpe: quotes.reflect.TypeRepr,
-  binder: Any => Boolean,
-): Boolean =
+/** Why a method of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
+private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): Maybe[String] =
   import quotes.reflect.*
   // local, as `deepRecursive` cannot call methods of a `Quotes` which is a parameter of the recursive method
-  def loop(tpe: TypeRepr): Boolean = deepRecursive:
-    tpe match
+  /** Whether `tpe` may mention a parameter of a lambda accepted by `binder`. */
+  def refersToParam(tpe: TypeRepr, binder: Any => Boolean): Boolean = deepRecursive:
+    // `b.T` does not depend on `b` if `T` is an alias in the type of `b`
+    tpe.dealias match
       case ParamRef(lambda, _) => binder(lambda)
       case AppliedType(constructor, args) =>
-        loop(constructor) || args.map(loop(_)).contains(true)
-      case AndType(left, right) => loop(left) || loop(right)
-      case OrType(left, right) => loop(left) || loop(right)
-      case TypeBounds(low, high) => loop(low) || loop(high)
-      case Refinement(parent, _, info) => loop(parent) || loop(info)
+        refersToParam(constructor, binder) || args.map(refersToParam(_, binder)).contains(true)
+      case AndType(left, right) => refersToParam(left, binder) || refersToParam(right, binder)
+      case OrType(left, right) => refersToParam(left, binder) || refersToParam(right, binder)
+      case TypeBounds(low, high) => refersToParam(low, binder) || refersToParam(high, binder)
+      case Refinement(parent, _, info) => refersToParam(parent, binder) || refersToParam(info, binder)
       case PolyType(_, bounds, result) =>
-        bounds.map(loop(_)).contains(true) || loop(result)
-      case AnnotatedType(underlying, _) => loop(underlying)
-      case ByNameType(underlying) => loop(underlying)
+        bounds.map(refersToParam(_, binder)).contains(true) || refersToParam(result, binder)
+      case AnnotatedType(underlying, _) => refersToParam(underlying, binder)
+      case ByNameType(underlying) => refersToParam(underlying, binder)
       // a type from Java, under explicit nulls
-      case FlexibleType(underlying) => loop(underlying)
+      case FlexibleType(underlying) => refersToParam(underlying, binder)
       case TypeLambda(_, bounds, body) =>
-        bounds.map(loop(_)).contains(true) || loop(body)
+        bounds.map(refersToParam(_, binder)).contains(true) || refersToParam(body, binder)
       case MethodType(_, params, result) =>
-        params.map(loop(_)).contains(true) || loop(result)
-      case TypeRef(prefix, _) => loop(prefix)
-      case TermRef(prefix, _) => loop(prefix)
+        params.map(refersToParam(_, binder)).contains(true) || refersToParam(result, binder)
+      case TypeRef(prefix, _) => refersToParam(prefix, binder)
+      case TermRef(prefix, _) => refersToParam(prefix, binder)
       case MatchType(bound, scrutinee, cases) =>
-        loop(bound) || loop(scrutinee) || cases.map(loop(_)).contains(true)
-      case MatchCase(pattern, body) => loop(pattern) || loop(body)
-      case RecursiveType(underlying) => loop(underlying)
+        refersToParam(bound, binder) || refersToParam(scrutinee, binder) ||
+        cases.map(refersToParam(_, binder)).contains(true)
+      case MatchCase(pattern, body) => refersToParam(pattern, binder) || refersToParam(body, binder)
+      case RecursiveType(underlying) => refersToParam(underlying, binder)
       case ConstantType(_) | ThisType(_) | NoPrefix() | RecursiveThis(_) | ParamRef(_, _) => false
       // quotes does not expose the lazy reference that closes an F-bound, so anything unknown counts
       case _ => true
-  loop(tpe)
+  def go(tpe: TypeRepr, polys: List[TypeRepr], methods: List[TypeRepr]): Maybe[String] = deepRecursive:
+    // unknown types count as referring to a parameter, so there has to be one to refer to
+    def dependsOnParam(tpe: TypeRepr): Boolean = methods.nonEmpty && refersToParam(tpe, methods.contains)
+    tpe match
+      case poly @ PolyType(_, bounds, result) =>
+        val inner = poly :: polys
+        val higherKinded = bounds.exists:
+          case TypeBounds(_, TypeLambda(_, _, _)) => true
+          case _ => false
+        if higherKinded then "has a higher-kinded type parameter"
+        else if bounds.exists(refersToParam(_, inner.contains)) then
+          "has a type parameter whose bound refers to a type parameter of the method"
+        else if bounds.exists(dependsOnParam) then "has a type that depends on a parameter"
+        else go(result, inner, methods)
+      case method @ MethodType(_, params, result) =>
+        if params.exists(dependsOnParam) then "has a type that depends on a parameter"
+        else go(result, polys, method :: methods)
+      case other => if dependsOnParam(other) then "has a type that depends on a parameter" else null
+  go(tpe, Nil, Nil)
 
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
 
