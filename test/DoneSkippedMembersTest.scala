@@ -25,6 +25,10 @@ trait Unsupported:
   def dependentResult(d: Dependency): Option[d.T] = None
   def dependentParameter(d: Dependency)(t: d.T): Int = 2
 
+trait UnsupportedWithDefault:
+  def plain: Int
+  def higherKinded[F[_]](a: => Int = 1): Int = a
+
 class DoneSkippedMembersTest extends munit.FunSuite:
 
   inline private def labels[T]: List[String] =
@@ -49,6 +53,9 @@ class DoneSkippedMembersTest extends munit.FunSuite:
     assertEquals(unsupported.plain, 1)
     assertEquals(unsupported.higherKinded(List(1)), 1)
     assertEquals(unsupported.singletonOfString("b"), "b")
+
+  test("a skipped method keeps its default argument in a materialized instance"):
+    assertEquals(Tuple1(() => 1).materializeTo[UnsupportedWithDefault].higherKinded[List](), 1)
 
 private type Labelled[l <: String] = DoneOperation { type Label = l }
 private type LabelOf[Op] <: String = Op match
