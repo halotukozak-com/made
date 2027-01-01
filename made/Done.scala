@@ -438,6 +438,10 @@ object Done:
         if !isVarSetter(member)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
+        // neither an operation could call it nor an implementation override it without being inline itself
+        _ =
+          if member.flags.is(Flags.Inline) && member.flags.is(Flags.Deferred) then
+            refuse(s"method ${member.name} is an abstract inline method")
         // only an abstract member gets here unsupported, a concrete one is not an operation
         _ = unsupportedReason(opTpe).?>(reason =>
           report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: abstract method ${member.name} $reason"),
