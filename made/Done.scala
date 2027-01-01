@@ -810,10 +810,10 @@ extension [Handlers <: Tuple](handlers: Handlers)
         else
           val names = params.map((name, _) => ConstantType(StringConstant(name)))
           val types = params.map((_, tpe) => handlerParamType(tpe))
-          val tupleN = params.size match
-            case 1 => TypeRepr.of[Tuple1] // for some reason
-            case n => defn.TupleClass(n).typeRef
-          (tupleN.appliedTo(names).asType, tupleN.appliedTo(types).asType) match
+          // there is no `TupleN` class for more than 22 elements
+          def tupleType(elements: List[TypeRepr]) = elements.foldRight(TypeRepr.of[EmptyTuple]): (head, tail) =>
+            TypeRepr.of[*:].appliedTo(List(head, tail))
+          (tupleType(names).asType, tupleType(types).asType) match
             case ('[type names <: Tuple; names], '[type types <: Tuple; types]) =>
               val argsTuple = Expr.ofTupleFromSeq(arguments.map(_.asExpr))
               '{
