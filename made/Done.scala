@@ -672,12 +672,12 @@ object Done:
       if refusalToMaterialize(tTpe.dealias) == null then tupleOf(mirrored.flatMap(_._2))
       else TypeRepr.of[Nothing]
 
+    val components = componentsOf(tTpe)
+
     (
       labelTypeOf(
         tSymbol,
-        componentsOf(tTpe).map(_.typeSymbol.name).mkString(" & ") match
-          case _ if componentsOf(tTpe).sizeIs == 1 => nameOf[T]
-          case joined => joined,
+        if components.sizeIs == 1 then nameOf[T] else components.map(_.typeSymbol.name).mkString(" & "),
       ),
       metaTypeOf(tSymbol),
       Expr.ofRefinedTuple(operations),
@@ -751,40 +751,32 @@ private def operationMembers(
 ): List[quotes.reflect.Symbol] = {
   import quotes.reflect.*
 
-  def parameters(member: Symbol) = tpe.memberType(member).widenByName match
-    case MethodType(_, params, _) => params
-    case _ => Nil
+  val members = componentsOf(tpe).flatMap(_.userDeclaredMembers).distinct
+  // the parts may share a parent, whose member only one of them overrides
+  val overridden = members.flatMap(_.allOverriddenSymbols).toSet
 
-  def result(member: Symbol) =
-    def go(tpe: TypeRepr): TypeRepr = tpe.widenByName match
-      case MethodType(_, _, result) => go(result)
-      case other => other
-    go(tpe.memberType(member))
+  def signature(member: Symbol) =
+    val (clauses, result) = memberClauses(tpe, member, _.paramTypes.collect { case TypeBounds(_, high) => high })
+    (params = clauses.collect { case Right(method) => method.paramTypes }.flatten, result = result)
 
-  def sameOperation(a: Symbol, b: Symbol) =
-    val (first, second) = (parameters(a), parameters(b))
-    a.name == b.name && first.sizeCompare(second) == 0 && first.lazyZip(second).forall(_ =:= _)
+  def sameOperation(a: Symbol, b: Symbol) = a == b || a.name == b.name && {
+    val (first, second) = (signature(a).params, signature(b).params)
+    first.sizeCompare(second) == 0 && first.lazyZip(second).forall(_ =:= _)
+  }
 
-  def merge(group: List[Symbol]): Symbol =
-    val concrete = group.filterNot(_.flags.is(Flags.Deferred))
-    if concrete.sizeIs > 1 then refuse(s"${group.head.name} is implemented more than once")
-    // only a `val` can implement a `val`
-    val candidates = if concrete.nonEmpty then concrete else group.sortBy(member => !member.isValDef)
-    candidates
-      .find(candidate => group.forall(other => result(candidate) <:< result(other)))
-      .getOrElse(refuse(s"members named ${group.head.name} have incompatible types"))
+  def merge(group: List[Symbol]): Symbol = group match
+    case List(only) => only
+    case _ =>
+      val concrete = group.filterNot(_.flags.is(Flags.Deferred))
+      if concrete.sizeIs > 1 then refuse(s"${group.head.name} is implemented more than once")
+      // only a `val` can implement a `val`
+      val candidates = if concrete.nonEmpty then concrete else group.sortBy(member => !member.isValDef)
+      candidates
+        .find(candidate => group.forall(other => signature(candidate).result <:< signature(other).result))
+        .getOrElse(refuse(s"members named ${group.head.name} have incompatible types"))
 
-  componentsOf(tpe) match
-    case List(single) => single.userDeclaredMembers
-    case components =>
-      components
-        .flatMap(_.userDeclaredMembers)
-        .distinct
-        .foldLeft(List.empty[List[Symbol]]): (groups, member) =>
-          groups.indexWhere(group => sameOperation(group.head, member)) match
-            case -1 => groups :+ List(member)
-            case i => groups.updated(i, groups(i) :+ member)
-        .map(merge)
+  val declared = members.filterNot(overridden)
+  declared.map(member => declared.filter(sameOperation(member, _))).distinct.map(merge)
 }
 
 private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {

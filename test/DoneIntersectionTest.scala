@@ -19,7 +19,20 @@ trait Implemented:
 trait Declared:
   def label: String
 
+trait Base:
+  def inherited: Int = 1
+
+trait Overriding extends Base:
+  override def inherited: Int = 2
+
+trait Inheriting extends Base
+
 class DoneIntersectionTest extends munit.FunSuite:
+
+  test("a member which one part inherits and another overrides is one operation"):
+    val both = Tuple1(() => 3).materializeTo[Inheriting & Overriding]
+
+    assertEquals(both.inherited, 3)
 
   test("an intersection has one operation for a member its parts share"):
     var written = 0
