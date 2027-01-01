@@ -224,7 +224,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("derivation through a type alias keeps the name annotation".fail):
+  test("derivation through a type alias keeps the name annotation"):
     assertCompiles(
       """import halotukozak.made.annotation.name
         |@name("custom") trait Base:
