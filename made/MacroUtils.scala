@@ -303,6 +303,7 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
       TypeRepr.of[Product].typeSymbol,
       TypeRepr.of[Equals].typeSymbol,
       TypeRepr.of[scala.reflect.Enum].typeSymbol,
+      TypeRepr.of[Throwable].typeSymbol,
     )
     tpe.typeSymbol.fieldMembers.iterator
       .concat(tpe.typeSymbol.methodMembers)

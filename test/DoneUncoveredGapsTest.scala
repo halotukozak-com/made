@@ -325,7 +325,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("members inherited from Exception need no handler".fail):
+  test("members inherited from Exception need no handler"):
     assertCompiles(
       """abstract class Service extends Exception:
         |  def code: Int""".stripMargin,
