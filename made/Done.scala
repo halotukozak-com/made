@@ -267,6 +267,22 @@ object InputElem:
   type OuterOf[T] = InputElem { type OuterType = T }
 
 object Done:
+
+  /** Evidence that the tuple `Found` holds the handlers `Expected` of the operations `Ops`. */
+  @implicitNotFound(
+    "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Found}\n" + "  Expected: ${Expected}\n" +
+      "Each operation needs one handler (in declaration order):\n" + "  • parameterless op  → () => OutType\n" +
+      "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
+      "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
+      "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
+  )
+  opaque type ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple] = Null
+  object ValidHandlers:
+    def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] = null
+    given [Ops <: Tuple, S <: Tuple, H <: Tuple](using H <:< S): ValidHandlers[Ops, S, H] = refl
+
+    // lets the macro explain why the type cannot be materialized
+    given refused[Ops <: Tuple, H <: Tuple]: ValidHandlers[Ops, Nothing, H] = refl
   type Of[T] = Done { type Type = T }
 
   /**
@@ -706,20 +722,13 @@ object Done:
   }
 // $COVERAGE-ON$
 
-@implicitNotFound(
-  "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Found}\n" + "  Expected: ${Expected}\n" +
-    "Each operation needs one handler (in declaration order):\n" + "  • parameterless op  → () => OutType\n" +
-    "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
-    "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
-    "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
-)
-opaque type ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple] = Null
-object ValidHandlers:
-  def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] = null
-  given [Ops <: Tuple, S <: Tuple, H <: Tuple](using H <:< S): ValidHandlers[Ops, S, H] = refl
+// kept for binary compatibility: code compiled against 0.9.0 has inlined calls to `refl`
+private[made] sealed trait ValidHandlers[Ops <: Tuple, Handlers <: Tuple]
+private[made] object ValidHandlers:
+  private val reusable = new ValidHandlers[EmptyTuple, EmptyTuple] {}
 
-  // lets the macro explain why the type cannot be materialized
-  given refused[Ops <: Tuple, H <: Tuple]: ValidHandlers[Ops, Nothing, H] = refl
+  def refl[Ops <: Tuple, Handlers <: Tuple]: ValidHandlers[Ops, Handlers] =
+    reusable.asInstanceOf[ValidHandlers[Ops, Handlers]]
 
 extension [Handlers <: Tuple](handlers: Handlers)
   /**
@@ -732,7 +741,7 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * type, and the tuple is checked against it at compile time via `<:<`.
    */
   transparent inline def materializeTo[Target: Done.Of as done](
-    using ValidHandlers[done.Operations, done.Handlers, Handlers],
+    using Done.ValidHandlers[done.Operations, done.Handlers, Handlers],
   ): Target =
     ${ materializeImpl[Target, Handlers]('handlers) }
 
