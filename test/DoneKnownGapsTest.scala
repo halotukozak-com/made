@@ -79,7 +79,7 @@ class DoneKnownGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("a method with more than 22 parameters can be materialized".fail):
+  test("a method with more than 22 parameters can be materialized"):
     val params = (1 to 23).map(i => s"a$i: Int").mkString(", ")
     assertCompiles(
       s"""trait Service:
