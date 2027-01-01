@@ -261,6 +261,20 @@ object InputElem:
   type OuterOf[T] = InputElem { type OuterType = T }
 
 object Done:
+
+  /** Evidence that the tuple `Found` holds the handlers `Expected` of the operations `Ops`. */
+  @implicitNotFound(
+    "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Found}\n" + "  Expected: ${Expected}\n" +
+      "Each operation needs one handler (in declaration order):\n" + "  • parameterless op  → () => OutType\n" +
+      "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
+      "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
+      "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
+  )
+  opaque type ValidHandlers[Ops <: Tuple, Expected <: Tuple, Found <: Tuple] = Null
+  object ValidHandlers:
+    def refl[Ops <: Tuple, Expected <: Tuple, Found <: Tuple]: ValidHandlers[Ops, Expected, Found] = null
+    given [Ops <: Tuple, S <: Tuple, H <: S] => ValidHandlers[Ops, S, H] = refl
+
   type Of[T] = Done { type Type = T }
 
   /**
@@ -637,21 +651,13 @@ object Done:
   }
 // $COVERAGE-ON$
 
-@implicitNotFound(
-  "Handler tuple mismatch for target operations ${Ops}.\n" + "  Found:    ${Handlers}\n" +
-    "  Expected: Done.HandlersOf[${Ops}]\n" + "Each operation needs one handler (in declaration order):\n" +
-    "  • parameterless op  → () => OutType\n" +
-    "  • var               → (get = () => OutType, set = OutType => Unit)\n" +
-    "  • parametric op     → (p1: T1, p2: T2, ...) => OutType  (named-tuple argument)\n" +
-    "  • polymorphic op    → [A] => (args: (p1: A, ...)) => OutType",
-)
-sealed trait ValidHandlers[Ops <: Tuple, Handlers <: Tuple]
-object ValidHandlers:
+// kept for binary compatibility: code compiled against 0.9.0 has inlined calls to `refl`
+private[made] sealed trait ValidHandlers[Ops <: Tuple, Handlers <: Tuple]
+private[made] object ValidHandlers:
   private val reusable = new ValidHandlers[EmptyTuple, EmptyTuple] {}
 
   def refl[Ops <: Tuple, Handlers <: Tuple]: ValidHandlers[Ops, Handlers] =
     reusable.asInstanceOf[ValidHandlers[Ops, Handlers]]
-  inline given [Ops <: Tuple, H <: Tuple](using inline ev: H <:< Done.HandlersOf[Ops]): ValidHandlers[Ops, H] = refl
 
 extension [Handlers <: Tuple](handlers: Handlers)
   /**
@@ -663,8 +669,9 @@ extension [Handlers <: Tuple](handlers: Handlers)
    * call, the one of a `val` once, when the instance is created. The [[Done.HandlersOf]] type
    * alias encodes the precise expected type, and is checked at compile time via `=:=`.
    */
-  transparent inline def materializeTo[Target: Done.Of as done](using ValidHandlers[done.Operations, Handlers])
-    : Target =
+  transparent inline def materializeTo[Target: Done.Of as done](
+    using Done.ValidHandlers[done.Operations, Done.HandlersOf[done.Operations], Handlers],
+  ): Target =
     ${ materializeImpl[Target, Handlers]('handlers) }
 
 // $COVERAGE-OFF$
@@ -712,9 +719,7 @@ private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.Type
   // the implementation extends the class behind an alias, not the alias
   val tTpe = TypeRepr.of[Target].dealias
 
-  refusalToMaterialize(tTpe) match
-    case null => ()
-    case reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
+  refusalToMaterialize(tTpe).?>(reason => report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason"))
 
   val isTrait = tTpe.typeSymbol.flags.is(Flags.Trait)
   val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
