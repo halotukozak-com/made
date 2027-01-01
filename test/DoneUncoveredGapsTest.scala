@@ -169,7 +169,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       captureChecking = true,
     )
 
-  test("a wildcard-applied generic trait is refused with a reason".fail):
+  test("a wildcard-applied generic trait is refused with a reason"):
     assertRefused(
       """trait Service[A]:
         |  def f(a: A): A""".stripMargin,
@@ -293,13 +293,13 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("deriving a tuple type is refused with a reason".fail):
+  test("deriving a tuple type is refused with a reason"):
     assertRefused(
       "",
       "Done.derived[(Int, String)]: Unit",
     )
 
-  test("an opaque target seen from outside is refused with a reason".fail):
+  test("an opaque target seen from outside is refused with a reason"):
     assertRefused(
       """object O:
         |  trait Base:
