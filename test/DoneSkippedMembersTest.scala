@@ -13,6 +13,22 @@ final case class Sealed(id: Long, private val secret: String):
   private def peek: String = secret
   def length: Int = peek.length
 
+trait Dependency:
+  type T
+
+trait Unsupported:
+  def plain: Int
+  def higherKinded[F[_]](a: F[Int]): Int = 1
+  def selfBounded[A <: Comparable[A]](a: A): A = a
+  def singleton[A](a: A): a.type = a
+  def singletonOfString(a: String): a.type = a
+  def dependentResult(d: Dependency): Option[d.T] = None
+  def dependentParameter(d: Dependency)(t: d.T): Int = 2
+
+trait UnsupportedWithDefault:
+  def plain: Int
+  def higherKinded[F[_]](a: => Int = 1): Int = a
+
 class DoneSkippedMembersTest extends munit.FunSuite:
 
   inline private def labels[T]: List[String] =
@@ -28,6 +44,18 @@ class DoneSkippedMembersTest extends munit.FunSuite:
 
   test("private constructor parameters and methods of a case class are not operations"):
     assertEquals(labels[Sealed], List("id", "length"))
+
+  test("concrete methods with unsupported signatures are not operations"):
+    assertEquals(labels[Unsupported], List("plain"))
+
+  test("a skipped method keeps its implementation in a materialized instance"):
+    val unsupported = Tuple1(() => 1).materializeTo[Unsupported]
+    assertEquals(unsupported.plain, 1)
+    assertEquals(unsupported.higherKinded(List(1)), 1)
+    assertEquals(unsupported.singletonOfString("b"), "b")
+
+  test("a skipped method keeps its default argument in a materialized instance"):
+    assertEquals(Tuple1(() => 1).materializeTo[UnsupportedWithDefault].higherKinded[List](), 1)
 
 private type Labelled[l <: String] = DoneOperation { type Label = l }
 private type LabelOf[Op] <: String = Op match

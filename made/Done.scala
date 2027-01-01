@@ -309,8 +309,10 @@ object Done:
    *
    * A method with type parameters becomes a [[DoneOperation.Generic]].
    *
-   * Some signatures are compile errors: higher-kinded type parameters, type parameters with bounds referring to
-   * each other or to themselves, and parameter or result types that depend on a parameter.
+   * Some signatures are not supported: higher-kinded type parameters, type parameters with bounds
+   * referring to each other or to themselves, and types that depend on a parameter. A concrete method
+   * with such a signature is left out, an abstract one is a compile error, as `T` could not be
+   * implemented.
    *
    * Concrete private and protected members (also qualified, such as `private[pkg]`) are left
    * out. Abstract protected and qualified
@@ -414,8 +416,9 @@ object Done:
         if !isVarSetter(member)
         opTpe = tTpe.memberType(member).widen
         hasTypeParams = member.paramSymss.exists(_.exists(_.isType))
+        // only an abstract member gets here unsupported, a concrete one is not an operation
         _ = unsupportedReason(opTpe).?>(reason =>
-          report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: method ${member.name} $reason"),
+          report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: abstract method ${member.name} $reason"),
         ): Unit
         (clauses, resultTpe) = memberClauses(tTpe, member, _.paramTypes.map(upperBound))
       yield

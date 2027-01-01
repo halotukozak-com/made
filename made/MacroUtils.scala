@@ -321,7 +321,6 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
   !member.flags.is(Flags.Private) && !member.flags.is(Flags.Protected) && member.privateWithin.isEmpty &&
   member.protectedWithin.isEmpty
 
-/** An abstract member is an operation even if inaccessible, otherwise the type could not be implemented. */
 private[made] def isOverridable(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
   val concrete = !member.flags.is(Flags.Deferred)
@@ -333,9 +332,14 @@ private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbo
   // the getter of a `var` is mutable too, but it is not a method
   member.flags.is(Flags.Method) && member.flags.is(Flags.Mutable)
 
-private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+/**
+ * An abstract member of `tpe` is an operation even if inaccessible or unsupported, otherwise the type could not be
+ * implemented. [[Done.derived]] refuses the unsupported ones.
+ */
+private[made] def isOperation(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr, member: quotes.reflect.Symbol)
+  : Boolean =
   import quotes.reflect.*
-  isAccessible(member) || member.flags.is(Flags.Deferred)
+  member.flags.is(Flags.Deferred) || isAccessible(member) && unsupportedReason(tpe.memberType(member).widen) == null
 
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
@@ -344,9 +348,9 @@ private[made] def isOperation(using quotes: Quotes)(member: quotes.reflect.Symbo
 // val/def operations and drops that noise by owner + synthetic/artifact flags.
 extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
 
-  /** The user's members which are either accessible from outside or abstract. */
+  /** The user's members which are either abstract, or accessible from outside and supported by [[Done]]. */
   def userDeclaredMembers: List[quotes.reflect.Symbol] =
-    tpe.allUserMembers.filter(isOperation(_))
+    tpe.allUserMembers.filter(isOperation(tpe, _))
 
   private[made] def allUserMembers: List[quotes.reflect.Symbol] =
     import quotes.reflect.*

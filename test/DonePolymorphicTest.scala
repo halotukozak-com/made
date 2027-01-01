@@ -135,7 +135,7 @@ class DonePolymorphicTest extends munit.FunSuite:
         assertEquals(empty.bind(generics)[Int](), Nil)
         unit.bind(generics)[Int]((a = 1))
 
-  test("methods with unsupported signatures are compile errors"):
+  test("abstract methods with unsupported signatures are compile errors"):
     val higherKinded = scala.compiletime.testing.typeCheckErrors(
       """
         trait X:
@@ -169,7 +169,7 @@ class DonePolymorphicTest extends munit.FunSuite:
     )
     assert(monomorphicDependent.exists(_.message.contains("depends on a parameter")), monomorphicDependent)
 
-  test("methods with types depending on a parameter are compile errors"):
+  test("abstract methods with types depending on a parameter are compile errors"):
     val singletonParam = scala.compiletime.testing.typeCheckErrors(
       """
         trait X:
