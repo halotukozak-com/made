@@ -293,6 +293,11 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
   !member.flags.is(Flags.Private) && !member.flags.is(Flags.Protected) && member.privateWithin.isEmpty &&
   member.protectedWithin.isEmpty
 
+private[made] def isOverridable(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+  import quotes.reflect.*
+  val concrete = !member.flags.is(Flags.Deferred)
+  !member.flags.is(Flags.Final) && !(concrete && (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given)))
+
 private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
   // the getter of a `var` is mutable too, but it is not a method

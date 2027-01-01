@@ -20,6 +20,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = NamedService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = NamedService
         type OutputType = String
       } *: DoneOperation.SingleApply {
@@ -35,6 +36,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = NamedService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = NamedService
         type OutputType = Boolean
         type Arg = String
@@ -55,6 +57,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = NamedService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = NamedService
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -65,6 +68,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = NamedService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = NamedService
         type OutputType = Int
       } *: EmptyTuple
@@ -84,6 +88,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = AliasImpl
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = AliasImpl
         type OutputType = String
       } *: EmptyTuple
@@ -108,6 +113,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = AbstractJob
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = AbstractJob
         type OutputType = Either[String, Int]
         type Arg = String
@@ -119,6 +125,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = AbstractJob
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = AbstractJob
         type OutputType = Int
       } *: EmptyTuple
@@ -143,6 +150,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = Converter[Int]
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = Converter[Int]
         type OutputType = Int
         type Arg = String
@@ -163,6 +171,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = Toolbox.type
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = Toolbox.type
         type OutputType = String
       } *: DoneOperation {
@@ -182,6 +191,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = Toolbox.type
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = Toolbox.type
         type OutputType = String
       } *: EmptyTuple
@@ -201,6 +211,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ServiceState
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ServiceState
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -211,6 +222,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ServiceState
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ServiceState
         type OutputType = Boolean
       } *: EmptyTuple
@@ -230,6 +242,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = RenamedService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = RenamedService
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -240,6 +253,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = RenamedService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = RenamedService
         type OutputType = Boolean
       } *: EmptyTuple
@@ -259,6 +273,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ComplexReturns
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ComplexReturns
         type OutputType = List[String]
       } *: DoneOperation.EmptyApply {
@@ -269,6 +284,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ComplexReturns
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ComplexReturns
         type OutputType = Map[String, Int]
       } *: DoneOperation.SingleApply {
@@ -284,6 +300,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ComplexReturns
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ComplexReturns
         type OutputType = Either[String, Int]
         type Arg = String
@@ -324,6 +341,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = MultiListService
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = MultiListService
         type OutputType = String
       } *: EmptyTuple
@@ -343,6 +361,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = MathTools.type
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = MathTools.type
         type OutputType = Int
       } *: DoneOperation.SingleApply {
@@ -358,6 +377,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = MathTools.type
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = MathTools.type
         type OutputType = String
         type Arg = Int
@@ -378,6 +398,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ValHolder
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ValHolder
         type OutputType = Int
       } *: DoneOperation.EmptyApply {
@@ -388,6 +409,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = ValHolder
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = ValHolder
         type OutputType = String
       } *: EmptyTuple
@@ -412,6 +434,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = UnitReturning
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = UnitReturning
         type OutputType = Unit
         type Arg = String
@@ -423,6 +446,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = UnitReturning
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = UnitReturning
         type OutputType = Unit
       } *: EmptyTuple
@@ -447,6 +471,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = FuncAndTuple
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = FuncAndTuple
         type OutputType = Int => Int
         type Arg = Int
@@ -458,6 +483,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = FuncAndTuple
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = FuncAndTuple
         type OutputType = (Int, String)
       } *: EmptyTuple
@@ -483,6 +509,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = EmptyParens
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = EmptyParens
         type OutputType = Int
       } *: DoneOperation.EmptyApply {
@@ -493,6 +520,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = EmptyParens
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = EmptyParens
         type OutputType = Int
       } *: EmptyTuple
@@ -514,6 +542,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = NonOverridingChild
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = NonOverridingChild
         type OutputType = String
       } *: DoneOperation.EmptyApply {
@@ -524,6 +553,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = NonOverridingChild
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = NonOverridingChild
         type OutputType = Int
       } *: EmptyTuple
@@ -634,6 +664,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = OverloadedCompute
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = OverloadedCompute
         type OutputType = Int
         type Arg = Int
@@ -650,6 +681,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = OverloadedCompute
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = OverloadedCompute
         type OutputType = String
         type Arg = String
@@ -676,6 +708,7 @@ class DoneTest extends munit.FunSuite:
         type OuterType = AnnParamSvc
         type TypeParams = EmptyTuple
         type IsVar = false
+        type Overridable = true
         type Receiver = AnnParamSvc
         type OutputType = Unit
         type Arg = Int

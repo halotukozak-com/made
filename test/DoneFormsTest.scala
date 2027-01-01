@@ -36,6 +36,12 @@ trait FormVarargsFirst:
 trait FormTargetName:
   @targetName("plus") def +(a: Int): Int
 
+trait FormFixed:
+  def load(id: Int): Int
+  final def twice(id: Int): Int = load(id) * 2
+  inline def thrice(id: Int): Int = load(id) * 3
+  given ordering: Ordering[Int] = Ordering.Int
+
 trait FormNames:
   def +:(a: Int): Int
   def ++(a: Int): Int
@@ -212,3 +218,17 @@ class DoneFormsTest extends munit.FunSuite:
     val errors = compileErrors("Tuple1((args: (a: Int)) => args.a).materializeTo[FormTargetName]")
 
     assert(errors.contains("method + has a @targetName"), errors)
+
+  test("final and inline methods and concrete givens take no handler and keep their implementation"):
+    val service: FormFixed = Tuple1((args: (id: Int)) => args.id + 1).materializeTo[FormFixed]
+
+    assertEquals(service.twice(1), 4)
+    assertEquals(service.thrice(1), 6)
+    assertEquals(service.ordering.compare(1, 2), -1)
+
+  test("final and inline methods and concrete givens are still operations"):
+    val done = Done.derived[FormFixed]
+    val _ *: twice *: _ = done.operations
+
+    summon[Tuple.Size[done.Operations] =:= 4]
+    assertEquals(twice.apply(Tuple1((args: (id: Int)) => args.id).materializeTo[FormFixed], Tuple1(3)), 6)

@@ -109,6 +109,12 @@ sealed trait DoneOperation:
   type IsVar <: Boolean
 
   /**
+   * `false` for a member no implementation can or should replace: a `final` or `inline` one and a concrete `given`.
+   * [[materializeTo]] takes no handler for it.
+   */
+  type Overridable <: Boolean
+
+  /**
    * Per-parameter-list arities, as a tuple of singleton `Int` types. Distinguishes method shapes
    * that [[InputElems]] alone cannot:
    *   - no-parens `def f` / `val`  => `EmptyTuple` (zero param lists)
@@ -178,6 +184,9 @@ object DoneOperation:
   type WithIsVar[V <: Boolean] = DoneOperation { type IsVar = V }
   type ExtractIsVar[Op] <: Boolean = Op match
     case WithIsVar[v] => v
+  type WithOverridable[V <: Boolean] = DoneOperation { type Overridable = V }
+  type IsOverridable[Op] <: Boolean = Op match
+    case WithOverridable[v] => v
 
   /** A `var`: [[apply]] reads it and [[set]] writes it. */
   trait Variable extends EmptyApply:
@@ -277,7 +286,7 @@ object Done:
         Tuple.Map[DoneOperation.ExtractInputElems[Op], InputElem.ExtractOf],
       ] => DoneOperation.ExtractOutput[Op]
 
-  type HandlersOf[Ops <: Tuple] = Tuple.Map[Ops, HandlerOf]
+  type HandlersOf[Ops <: Tuple] = Tuple.Map[Tuple.Filter[Ops, DoneOperation.IsOverridable], HandlerOf]
 
   /**
    * Type-safe entry point for [[DoneOperation.apply]] — enforces at compile time
@@ -442,6 +451,7 @@ object Done:
                 case (Nil, Right(method)) => Some(method.paramNames.nonEmpty) :: Nil
               .reverse
               .flatten
+        val overridableType: Type[? <: Boolean] = if isOverridable(member) then Type.of[true] else Type.of[false]
         val typeParamsType: Type[? <: Tuple] = traverseTypes(typeArgs.map(_.asType))
         // Term-param symbols of the member, flattened across param lists, aligned positionally
         // with the flattened `params` from `extract`. Empty for vals / no-parens defs.
@@ -482,6 +492,7 @@ object Done:
           paramListsType,
           receiverTpe,
           typeParamsType,
+          overridableType,
         ).runtimeChecked match
           case (
                 '[type opLabel <: String; opLabel],
@@ -491,6 +502,7 @@ object Done:
                 '[type paramLists <: Tuple; paramLists],
                 '[type receiver <: T; receiver],
                 '[type typeParams <: Tuple; typeParams],
+                '[type overridable <: Boolean; overridable],
               ) =>
             def generic: Expr[DoneOperation] = handlerType(
               '{ null.asInstanceOf[T] }.asTerm.select(member),
@@ -508,6 +520,7 @@ object Done:
                       type InputElems = inputElems
                       type TypeParams = typeParams
                       type IsVar = false
+                      type Overridable = overridable
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -528,6 +541,7 @@ object Done:
                       type InputElems = inputElems
                       type TypeParams = EmptyTuple
                       type IsVar = false
+                      type Overridable = overridable
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -547,6 +561,7 @@ object Done:
                       type InputElems = inputElems
                       type TypeParams = EmptyTuple
                       type IsVar = false
+                      type Overridable = overridable
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -567,6 +582,7 @@ object Done:
                       type InputElems = inputElems
                       type TypeParams = EmptyTuple
                       type IsVar = false
+                      type Overridable = overridable
                       type ParamLists = paramLists
                       type OuterType = T
                       type Receiver = receiver
@@ -590,6 +606,7 @@ object Done:
                     type InputElems = inputElems
                     type TypeParams = EmptyTuple
                     type IsVar = true
+                    type Overridable = overridable
                     type ParamLists = paramLists
                     type OuterType = T
                     type Receiver = receiver
@@ -642,7 +659,7 @@ object ValidHandlers:
 extension [Handlers <: Tuple](handlers: Handlers)
   /**
    * Synthesizes a `Target` instance from a tuple of per-operation handlers.
-   * Each handler must match the corresponding operation in [[Done.Operations]] order:
+   * Each handler must match the corresponding overridable operation in [[Done.Operations]] order:
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
    * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
    * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]; a `var` expects a [[Var]]. The handler of a `def` runs on every
@@ -660,7 +677,7 @@ extension [Handlers <: Tuple](handlers: Handlers)
 ): Expr[Target] = {
   import quotes.reflect.*
   val tTpe = TypeRepr.of[Target]
-  val members = tTpe.userDeclaredMembers
+  val members = tTpe.userDeclaredMembers.filter(isOverridable(_))
 
   val targetSymbol = tTpe.typeSymbol
   val isTrait = targetSymbol.flags.is(Flags.Trait)
