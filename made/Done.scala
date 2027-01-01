@@ -336,6 +336,10 @@ object Done:
    * with such a signature is left out, an abstract one is a compile error, as `T` could not be
    * implemented.
    *
+   * A result which is just a parameter (`a.type`) or a type member of one (`key.Value`) is supported
+   * for methods without type parameters: its `OutputType` is the upper bound. No handler can produce
+   * such a result, so [[materializeTo]] keeps a concrete method and refuses an abstract one.
+   *
    * Concrete private and protected members (also qualified, such as `private[pkg]`) are left
    * out. Abstract protected and qualified
    * private members are included, as an implementation of `T` has to provide them, but
@@ -446,7 +450,8 @@ object Done:
         _ = unsupportedReason(opTpe).?>(reason =>
           report.errorAndAbort(s"Cannot derive Done for ${tTpe.show}: abstract method ${member.name} $reason"),
         ): Unit
-        (clauses, resultTpe) = memberClauses(tTpe, member, _.paramTypes.map(upperBound))
+        (clauses, declaredTpe) = memberClauses(tTpe, member, _.paramTypes.map(upperBound))
+        resultTpe = dependentBound(declaredTpe) ?: declaredTpe
       yield
         val accessible = isAccessible(member)
         val receiverTpe: Type[?] = if accessible then Type.of[T] else Type.of[Nothing]
@@ -478,7 +483,7 @@ object Done:
                 case (Nil, Right(method)) => Some(method.paramNames.nonEmpty) :: Nil
               .reverse
               .flatten
-        val overridableType: Type[? <: Boolean] = if isOverridable(member) then Type.of[true] else Type.of[false]
+        val overridableType: Type[? <: Boolean] = if isOverridable(tTpe, member) then Type.of[true] else Type.of[false]
         val typeParamsType: Type[? <: Tuple] = traverseTypes(typeArgs.map(_.asType))
         // Term-param symbols of the member, flattened across param lists, aligned positionally
         // with the flattened `params` from `extract`. Empty for vals / no-parens defs.
@@ -796,10 +801,15 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
       .findOrNull(_.hasAnnotation(targetName))
       .?>(member => s"method ${member.name} has a @targetName")
 
+  def ofDependentResult =
+    tTpe.userDeclaredMembers
+      .findOrNull(member => member.flags.is(Flags.Deferred) && hasDependentResult(tTpe, member))
+      .?>(member => s"method ${member.name} has a result type that depends on a parameter")
+
   if !isImplementable then "only a trait or a class can be implemented"
   // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
   else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
-  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName ?: ofDependentResult
 }
 
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](

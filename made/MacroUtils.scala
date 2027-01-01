@@ -140,6 +140,40 @@ private[made] def memberClauses(
     split(tpe.memberType(member).widenByName, Nil)
 }
 
+/**
+ * The upper bound of `tpe` if it is a parameter of a method (`a.type`) or a type member of one (`d.T`), `null`
+ * otherwise. A type which only contains such a type, such as `Option[d.T]`, has no bound here.
+ */
+private[made] def dependentBound(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): Maybe[quotes.reflect.TypeRepr] =
+  import quotes.reflect.*
+  tpe match
+    case ParamRef(binder, index) =>
+      binder.asInstanceOf[Matchable] match
+        case method: MethodType @unchecked =>
+          val param = handlerParamType(method.paramTypes(index))
+          dependentBound(param) ?: param
+        case _ => null
+    case TypeRef(prefix @ ParamRef(_, _), name) =>
+      dependentBound(prefix).?>(owner =>
+        val member = owner.typeSymbol.typeMember(name)
+        if !member.exists then null
+        else
+          owner.memberType(member) match
+            case TypeBounds(_, TypeLambda(_, _, _)) => null
+            case TypeBounds(_, high) => high
+            case _ => null,
+      )
+    case _ => null
+
+/** Whether the result of `member` on `tpe` depends on a parameter, so no handler can produce it. */
+private[made] def hasDependentResult(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr, member: quotes.reflect.Symbol)
+  : Boolean =
+  import quotes.reflect.*
+  def result(tpe: TypeRepr): TypeRepr = tpe match
+    case MethodType(_, _, next) => result(next)
+    case other => other
+  dependentBound(result(tpe.memberType(member).widen)) != null
+
 /** Why a method of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
 private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): Maybe[String] =
   import quotes.reflect.*
@@ -197,7 +231,11 @@ private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.Ty
         if erased then "has an erased parameter"
         else if params.exists(dependsOnParam) then "has a type that depends on a parameter"
         else go(result, polys, method :: methods)
-      case other => if dependsOnParam(other) then "has a type that depends on a parameter" else null
+      // a result which is just a parameter or its type member is typed as its upper bound
+      case other =>
+        if !dependsOnParam(other) then null
+        else if polys.isEmpty && dependentBound(other).?>(bound => !dependsOnParam(bound)) ?: false then null
+        else "has a type that depends on a parameter"
   go(tpe, Nil, Nil)
 
 extension (using quotes: Quotes)(symbol: quotes.reflect.Symbol) {
@@ -326,11 +364,14 @@ private[made] def isAccessible(using quotes: Quotes)(member: quotes.reflect.Symb
   !member.flags.is(Flags.Private) && !member.flags.is(Flags.Protected) && member.privateWithin.isEmpty &&
   member.protectedWithin.isEmpty
 
-private[made] def isOverridable(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
+private[made] def isOverridable(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr, member: quotes.reflect.Symbol)
+  : Boolean =
   import quotes.reflect.*
   val concrete = !member.flags.is(Flags.Deferred)
   !member.flags.is(Flags.Final) &&
-  !(concrete && (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable)))
+  !(concrete &&
+    (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable) ||
+      hasDependentResult(tpe, member)))
 
 private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*

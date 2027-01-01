@@ -21,7 +21,6 @@ trait Unsupported:
   def higherKinded[F[_]](a: F[Int]): Int = 1
   def selfBounded[A <: Comparable[A]](a: A): A = a
   def singleton[A](a: A): a.type = a
-  def singletonOfString(a: String): a.type = a
   def dependentResult(d: Dependency): Option[d.T] = None
   def dependentParameter(d: Dependency)(t: d.T): Int = 2
 
@@ -52,7 +51,6 @@ class DoneSkippedMembersTest extends munit.FunSuite:
     val unsupported = Tuple1(() => 1).materializeTo[Unsupported]
     assertEquals(unsupported.plain, 1)
     assertEquals(unsupported.higherKinded(List(1)), 1)
-    assertEquals(unsupported.singletonOfString("b"), "b")
 
   test("a skipped method keeps its default argument in a materialized instance"):
     assertEquals(Tuple1(() => 1).materializeTo[UnsupportedWithDefault].higherKinded[List](), 1)

@@ -160,14 +160,6 @@ class DonePolymorphicTest extends munit.FunSuite:
       """,
     )
     assert(dependent.exists(_.message.contains("depends on a parameter")), dependent)
-    val monomorphicDependent = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f(d: Dependency): d.T
-        Done.derived[X]
-      """,
-    )
-    assert(monomorphicDependent.exists(_.message.contains("depends on a parameter")), monomorphicDependent)
 
   test("abstract methods with types depending on a parameter are compile errors"):
     val singletonParam = scala.compiletime.testing.typeCheckErrors(
@@ -178,22 +170,6 @@ class DonePolymorphicTest extends munit.FunSuite:
       """,
     )
     assert(singletonParam.exists(_.message.contains("depends on a parameter")), singletonParam)
-    val singletonResult = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f(a: AnyRef): a.type
-        Done.derived[X]
-      """,
-    )
-    assert(singletonResult.exists(_.message.contains("depends on a parameter")), singletonResult)
-    val pathResult = scala.compiletime.testing.typeCheckErrors(
-      """
-        trait X:
-          def f(d: Dependency): d.T
-        Done.derived[X]
-      """,
-    )
-    assert(pathResult.exists(_.message.contains("depends on a parameter")), pathResult)
     val pathParam = scala.compiletime.testing.typeCheckErrors(
       """
         trait X:
