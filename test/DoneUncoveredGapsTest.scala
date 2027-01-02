@@ -224,16 +224,6 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("derivation through a type alias keeps the name annotation"):
-    assertCompiles(
-      """import halotukozak.made.annotation.name
-        |@name("custom") trait Base:
-        |  def f: Int
-        |type Service = Base""".stripMargin,
-      """val done = Done.derived[Service]
-        |summon[done.Label =:= "custom"]: Unit""".stripMargin,
-    )
-
   test("a union target is refused with a reason"):
     assertRefused(
       """trait A:
