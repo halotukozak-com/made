@@ -348,8 +348,8 @@ private[made] def isOperation(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr
 
 // `methodMembers` (unlike `declaredMethods`) includes inherited-not-overridden members, but it
 // also pulls in members from universal/framework base types (Any/Object, and the synthetic
-// `Product`/`Equals`/`Enum` surface on case classes and enums: hashCode, equals, ==, canEqual,
-// productArity, productElement, ordinal, etc.). This method keeps only user-declared
+// `Product`/`Equals`/`Enum` surface on case classes and enums, and `Throwable` on exceptions: hashCode, equals,
+// ==, canEqual, productArity, productElement, ordinal, etc.). This method keeps only user-declared
 // val/def operations and drops that noise by owner + synthetic/artifact flags.
 extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
 
@@ -366,6 +366,7 @@ extension (using quotes: Quotes)(tpe: quotes.reflect.TypeRepr) {
       TypeRepr.of[Product].typeSymbol,
       TypeRepr.of[Equals].typeSymbol,
       TypeRepr.of[scala.reflect.Enum].typeSymbol,
+      TypeRepr.of[Throwable].typeSymbol,
     )
     tpe.typeSymbol.fieldMembers.iterator
       .concat(tpe.typeSymbol.methodMembers)
