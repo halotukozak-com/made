@@ -99,13 +99,16 @@ private[made] def functionType(
   if names.isEmpty then TypeRepr.of[Function0].appliedTo(result)
   else TypeRepr.of[Function1].appliedTo(List(namedTupleOf(names, types), result))
 
-// a handler takes a repeated parameter as a `Seq`
+// a handler and `apply` take a repeated parameter as a `Seq`
 private[made] def handlerParamType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): quotes.reflect.TypeRepr =
   import quotes.reflect.*
-  byNameAsThunk(tpe) match
+  def asSeq(tpe: TypeRepr) = tpe match
     case AppliedType(constructor, List(element)) if constructor.typeSymbol == defn.RepeatedParamClass =>
       TypeRepr.of[Seq].appliedTo(element)
     case other => other
+  tpe match
+    case ByNameType(underlying) => TypeRepr.of[halotukozak.made.ByName].appliedTo(asSeq(underlying))
+    case other => asSeq(other)
 
 /**
  * The clauses of `member` on `tpe` and its result type. `typeArgs` instantiates each type parameter clause,
