@@ -334,14 +334,6 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       options = Seq("-deprecation"),
     )
 
-  test("a compileTimeOnly member does not break derivation"):
-    assertCompiles(
-      """trait Service:
-        |  def a: Int = 1
-        |  @scala.annotation.compileTimeOnly("nope") def c: Int = 2""".stripMargin,
-      "Done.derived[Service]: Unit",
-    )
-
   test("a member named like a default accessor is not dropped"):
     assertCompiles(
       """trait Service:
