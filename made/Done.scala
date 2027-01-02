@@ -715,8 +715,25 @@ extension [Handlers <: Tuple](handlers: Handlers)
 
 // $COVERAGE-OFF$
 /** Why [[materializeTo]] cannot implement `tTpe`, which must be dealiased, `null` if it can. */
-private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] =
-  componentsOf(tTpe).iterator.map(refusalToImplement(_)).findOrNull(_ != null)
+private def refusalToMaterialize(using quotes: Quotes)(tTpe: quotes.reflect.TypeRepr): Maybe[String] = {
+  import quotes.reflect.*
+
+  // an implementation has to conform to the self types, which only the requested type can promise
+  def ofSelfType = tTpe.baseClasses.iterator
+    .map: base =>
+      base.tree match
+        case ClassDef(_, _, _, Some(ValDef(_, selfType, _)), _) =>
+          // the self type the compiler records also includes the class itself
+          val missing = componentsOf(selfType.tpe).filterNot(tTpe <:< _)
+          if missing.isEmpty then null
+          else
+            val names = missing.map(_.typeSymbol.name).mkString(" & ")
+            s"${base.name} has a self type $names, materialize an intersection with it instead"
+        case _ => null
+    .findOrNull(_ != null)
+
+  componentsOf(tTpe).iterator.map(refusalToImplement(_)).findOrNull(_ != null) ?: ofSelfType
+}
 
 /** The traits and classes of an intersection, a class first. Any other type is its own only component. */
 private def componentsOf(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): List[quotes.reflect.TypeRepr] = {
