@@ -9,7 +9,7 @@ trait Extending extends SuperBase[String]:
 class DoneSuperClassTest extends munit.FunSuite:
 
   test("a materialized trait which extends a class is also an instance of it"):
-    val extending = (() => 2, () => 3).materializeTo[Extending]
+    val extending = Tuple1(() => 4).materializeTo[Extending]
 
     assertEquals((extending.inherited + extending.f, extending: SuperBase[String]), (5, extending))
 
