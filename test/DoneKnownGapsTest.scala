@@ -71,7 +71,7 @@ class DoneKnownGapsTest extends munit.FunSuite:
       s"Tuple1((args: ($params)) => args.a23).materializeTo[Service]: Unit",
     )
 
-  test("an AnyKind type parameter is refused with a reason".fail):
+  test("an AnyKind type parameter is refused with a reason"):
     assertRefused(
       """trait Service:
         |  def f[A <: AnyKind]: Int""".stripMargin,
