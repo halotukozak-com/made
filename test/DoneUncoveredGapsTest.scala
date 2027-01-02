@@ -316,13 +316,6 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("members inherited from Exception need no handler".fail):
-    assertCompiles(
-      """abstract class Service extends Exception:
-        |  def code: Int""".stripMargin,
-      "Tuple1(() => 1).materializeTo[Service]: Unit",
-    )
-
   test("a concrete inline match does not break materialization".fail):
     assertCompiles(
       """trait Service:
@@ -354,14 +347,6 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       """trait Service:
         |  def `a$default$2`: Int""".stripMargin,
       "Tuple1(() => 1).materializeTo[Service]: Unit",
-    )
-
-  test("a concrete method with a target name does not block materialization".fail):
-    assertCompiles(
-      """trait Service:
-        |  @scala.annotation.targetName("pp") def f: Int = 1
-        |  def g: Int""".stripMargin,
-      "(() => 1, () => 2).materializeTo[Service]: Unit",
     )
 
   test("bind works for an array of a primitive type".fail):

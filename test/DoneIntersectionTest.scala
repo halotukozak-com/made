@@ -30,9 +30,9 @@ trait Inheriting extends Base
 class DoneIntersectionTest extends munit.FunSuite:
 
   test("a member which one part inherits and another overrides is one operation"):
-    val both = Tuple1(() => 3).materializeTo[Inheriting & Overriding]
+    val both = EmptyTuple.materializeTo[Inheriting & Overriding]
 
-    assertEquals(both.inherited, 3)
+    assertEquals(both.inherited, 2)
 
   test("an intersection has one operation for a member its parts share"):
     var written = 0
@@ -52,10 +52,10 @@ class DoneIntersectionTest extends munit.FunSuite:
 
     assertEquals((both.close, both.label), (1, "name"))
 
-  test("an implemented part of an intersection needs no other handler than an override"):
-    val both = Tuple1(() => "overridden").materializeTo[Declared & Implemented]
+  test("an implemented part of an intersection needs no handler"):
+    val both = EmptyTuple.materializeTo[Declared & Implemented]
 
-    assertEquals(both.label, "overridden")
+    assertEquals(both.label, "labelled")
 
   test("the label of an intersection names its parts"):
     val done = Done.derived[Reader & Writer]

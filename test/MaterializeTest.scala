@@ -101,18 +101,14 @@ class MaterializeTest extends munit.FunSuite:
 
   test("materialize calls the handler of a val once, when the instance is created"):
     var count = 0
-    val handlers = (
-      () =>
-        count += 1
-        count
-      ,
-      () => 7,
-    )
+    val handlers = Tuple1: () =>
+      count += 1
+      count
     val v: Constants = handlers.materializeTo[Constants]
     assertEquals(count, 1)
     assertEquals(v.id, 1)
     assertEquals(v.id, 1)
-    assertEquals(v.eager, 7)
+    assertEquals(v.eager, 0)
 
   test("materialize supports multi-param-list methods"):
     val handler = (args: (left: String, right: Int)) => args.left + args.right.toString

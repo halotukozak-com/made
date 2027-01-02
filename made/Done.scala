@@ -68,7 +68,7 @@ sealed trait Done:
   def operations: Operations
 
   /**
-   * The handlers [[materializeTo]] takes, one per overridable operation, or `Nothing` if `T` cannot be
+   * The handlers [[materializeTo]] takes, one per abstract operation, or `Nothing` if `T` cannot be
    * materialized.
    */
   type Handlers <: Tuple
@@ -116,7 +116,7 @@ sealed trait DoneOperation:
 
   /**
    * `false` for a member no implementation can or should replace: a `final` or `inline` one and a concrete `given`.
-   * [[materializeTo]] takes no handler for it.
+   * [[materializeTo]] takes a handler only for an abstract member.
    */
   type Overridable <: Boolean
 
@@ -518,7 +518,7 @@ object Done:
               result,
             )
         }
-        val handlerEntry = Option.when(isOverridable(member))(handler)
+        val handlerEntry = Option.when(member.flags.is(Flags.Deferred))(handler)
         val operation = (
           labelTypeOf(member, member.name),
           metaTypeOf(member),
@@ -700,7 +700,8 @@ private[made] object ValidHandlers:
 extension [Handlers <: Tuple](handlers: Handlers)
   /**
    * Synthesizes a `Target` instance from a tuple of per-operation handlers.
-   * Each handler must match the corresponding overridable operation in [[Done.Operations]] order:
+   * Each handler must match the corresponding abstract operation in [[Done.Operations]] order, an implemented member is
+   * inherited from `Target` and takes none:
    * a no-parameter operation expects `() => OutputType`; a parametric operation expects
    * `(p1: T1, ...) => OutputType` (named-tuple function); a method with type parameters
    * expects a polymorphic function, see [[DoneOperation.Generic.Handler]]; a by-name parameter is a [[ByName]]; a `var` expects a [[Var]]. The handler of a `def` runs on every
@@ -791,7 +792,7 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   def ofTargetName =
     val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
     tTpe.userDeclaredMembers
-      .filter(isOverridable(_))
+      .filter(_.flags.is(Flags.Deferred))
       .findOrNull(_.hasAnnotation(targetName))
       .?>(member => s"method ${member.name} has a @targetName")
 
@@ -813,7 +814,8 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
 
   def refuse(reason: String) = report.errorAndAbort(s"Cannot materialize ${tTpe.show}: $reason")
 
-  val members = operationMembers(tTpe, refuse).filter(isOverridable(_))
+  // an implemented member is inherited as it is
+  val members = operationMembers(tTpe, refuse).filter(_.flags.is(Flags.Deferred))
 
   val components = componentsOf(tTpe)
   // a class has to be the first parent, and `componentsOf` puts it first
