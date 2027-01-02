@@ -4,9 +4,15 @@ abstract class Greeter(val greeting: String, val times: Int):
   def name: String
   final def greet: String = List.fill(times)(s"$greeting $name").mkString(", ")
 
-class Chained[A](first: A)(second: List[A]):
+abstract class Chained[A](first: A)(second: List[A]):
   final def all: List[A] = first :: second
-  def size: Int = 0
+  def size: Int
+
+abstract class ParameterizedBase(x: Int):
+  def f: Int
+  final def sum: Int = x + f
+
+type ParameterizedAlias = ParameterizedBase
 
 class DoneClassParametersTest extends munit.FunSuite:
 
@@ -26,6 +32,9 @@ class DoneClassParametersTest extends munit.FunSuite:
     val curried = make(1)(List(2))
 
     assertEquals((curried.all, curried.size), (List(1, 2), 1))
+
+  test("an alias of a class with constructor parameters can be materialized"):
+    assertEquals(Tuple1(() => 1).materializeTo[ParameterizedAlias].apply(2).sum, 3)
 
   test("a constructor with a using clause is refused with a reason"):
     val errors = scala.compiletime.testing.typeCheckErrors(
