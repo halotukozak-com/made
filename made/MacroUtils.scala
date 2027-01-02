@@ -148,8 +148,8 @@ private[made] def dependentBound(using quotes: Quotes)(tpe: quotes.reflect.TypeR
   import quotes.reflect.*
   tpe match
     case ParamRef(binder, index) =>
-      binder.asInstanceOf[Matchable] match
-        case method: MethodType @unchecked =>
+      binder match
+        case method: MethodType =>
           val param = handlerParamType(method.paramTypes(index))
           dependentBound(param) ?: param
         case _ => null
