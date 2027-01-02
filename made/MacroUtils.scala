@@ -330,7 +330,10 @@ private[made] def isOverridable(using quotes: Quotes)(member: quotes.reflect.Sym
   import quotes.reflect.*
   val concrete = !member.flags.is(Flags.Deferred)
   !member.flags.is(Flags.Final) &&
-  !(concrete && (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable)))
+  // an override would need the `@targetName` of the member, which the quotes API cannot add to a new symbol
+  !(concrete &&
+    (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable) ||
+      member.hasAnnotation(TypeRepr.of[scala.annotation.targetName].typeSymbol)))
 
 private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
