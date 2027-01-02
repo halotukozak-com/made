@@ -140,6 +140,36 @@ private[made] def memberClauses(
     split(tpe.memberType(member).widenByName, Nil)
 }
 
+/**
+ * The parameter types of each constructor parameter list of the class `tpe`, which `materializeTo` has to be given.
+ * Empty if the constructor takes no parameters, and for a trait.
+ */
+private[made] def constructorClauses(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
+  : List[quotes.reflect.MethodType] = {
+  import quotes.reflect.*
+  val cls = tpe.typeSymbol
+
+  def clauses(term: Term): List[MethodType] = term.tpe.widenTermRefByName match
+    case method @ MethodType(names, _, _) => method :: clauses(term.appliedToArgs(names.map(_ => '{ ??? }.asTerm)))
+    case _ => Nil
+
+  if cls.flags.is(Flags.Trait) || cls.primaryConstructor.paramSymss.flatten.forall(_.isType) then Nil
+  else
+    val constructor = New(Inferred(tpe)).select(cls.primaryConstructor)
+    clauses(if tpe.typeArgs.isEmpty then constructor else constructor.appliedToTypes(tpe.typeArgs))
+}
+
+/** `result` behind a function for every one of the `clauses`. */
+private[made] def curriedType(
+  using quotes: Quotes,
+)(
+  clauses: List[quotes.reflect.MethodType],
+  result: quotes.reflect.TypeRepr,
+): quotes.reflect.TypeRepr =
+  import quotes.reflect.*
+  clauses.foldRight(result): (clause, result) =>
+    defn.FunctionClass(clause.paramTypes.size).typeRef.appliedTo(clause.paramTypes :+ result)
+
 /** Why a method of type `tpe` cannot be an operation of [[Done]], `null` if it can. */
 private[made] def unsupportedReason(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): Maybe[String] =
   import quotes.reflect.*
@@ -330,7 +360,10 @@ private[made] def isOverridable(using quotes: Quotes)(member: quotes.reflect.Sym
   import quotes.reflect.*
   val concrete = !member.flags.is(Flags.Deferred)
   !member.flags.is(Flags.Final) &&
-  !(concrete && (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable)))
+  !(concrete &&
+    (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable) ||
+      // a `val` of the constructor holds the argument `materializeTo` was given
+      member.flags.is(Flags.ParamAccessor)))
 
 private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
