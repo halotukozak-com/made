@@ -661,12 +661,15 @@ object Done:
 
     val components = componentsOf(tTpe)
 
+    // the annotations are on the type behind an alias
+    val declared = tTpe.dealias.typeSymbol
+
     (
       labelTypeOf(
-        tSymbol,
+        declared,
         if components.sizeIs == 1 then nameOf[T] else components.map(_.typeSymbol.name).mkString(" & "),
       ),
-      metaTypeOf(tSymbol),
+      metaTypeOf(declared),
       Expr.ofRefinedTuple(operations),
       handlersTuple.asType,
     ).runtimeChecked match
