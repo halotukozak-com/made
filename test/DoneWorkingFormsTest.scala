@@ -100,9 +100,9 @@ class DoneWorkingFormsTest extends munit.FunSuite:
     assertEquals(service.wrap(1), Some(1))
 
   test("a member inherited through a diamond is one operation"):
-    val service = Tuple1(() => 3).materializeTo[WorkingDiamond]
+    val service = EmptyTuple.materializeTo[WorkingDiamond]
 
-    assertEquals(service.f, 3)
+    assertEquals(service.f, 2)
 
   test("nested types that no operation refers to need no handler"):
     val service = Tuple1(() => 1).materializeTo[WorkingUnreferenced]

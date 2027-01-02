@@ -244,9 +244,9 @@ class DonePolymorphicTest extends munit.FunSuite:
       .materializeTo[Sorted]
     assertEquals(sorted.max(1, 2), 2)
 
-  test("a concrete method with type parameters is overridden by its handler"):
-    val concrete = Tuple1([A] => (args: (a: A, others: List[A])) => args.a).materializeTo[Concrete]
-    assertEquals(concrete.pick(1, List(2)), 1)
+  test("a concrete method with type parameters is inherited"):
+    val concrete = EmptyTuple.materializeTo[Concrete]
+    assertEquals(concrete.pick(1, List(2)), 2)
 
   test("a handler repeats the clauses of a method with type parameters after a parameter list"):
     val interleaved = (
