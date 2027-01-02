@@ -788,6 +788,12 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
       s"class has constructor parameters (${valueParams(targetSymbol).map(_.name).mkString(", ")}), only parameterless classes or traits are supported"
     else null
 
+  // the quotes API cannot create an extension method, and an ordinary one cannot override it
+  def ofExtension =
+    tTpe.userDeclaredMembers
+      .findOrNull(member => member.flags.is(Flags.Deferred) && member.flags.is(Flags.ExtensionMethod))
+      .?>(member => s"method ${member.name} is an extension method")
+
   // the implementation would need the same annotation, which the quotes API cannot add to a new symbol
   def ofTargetName =
     val targetName = TypeRepr.of[scala.annotation.targetName].typeSymbol
@@ -799,7 +805,7 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   if !isImplementable then "only a trait or a class can be implemented"
   // an implementation outside of the sealed hierarchy would break the exhaustivity of matches on it
   else if targetSymbol.flags.is(Flags.Sealed) then "sealed types cannot be implemented"
-  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofTargetName
+  else (if targetSymbol.flags.is(Flags.Trait) then ofTrait else ofClass) ?: ofExtension ?: ofTargetName
 }
 
 @publicInBinary private[made] def materializeImpl[Target: Type, Handlers <: Tuple: Type](

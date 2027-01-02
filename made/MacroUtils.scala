@@ -330,7 +330,10 @@ private[made] def isOverridable(using quotes: Quotes)(member: quotes.reflect.Sym
   import quotes.reflect.*
   val concrete = !member.flags.is(Flags.Deferred)
   !member.flags.is(Flags.Final) &&
-  !(concrete && (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable)))
+  // the quotes API cannot create an extension method, and an ordinary one cannot override it
+  !(concrete &&
+    (member.flags.is(Flags.Inline) || member.flags.is(Flags.Given) || member.flags.is(Flags.Mutable) ||
+      member.flags.is(Flags.ExtensionMethod)))
 
 private[made] def isVarSetter(using quotes: Quotes)(member: quotes.reflect.Symbol): Boolean =
   import quotes.reflect.*
