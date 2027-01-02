@@ -381,7 +381,7 @@ object Done:
               case '[t] => '{ $element.asInstanceOf[t] }.asTerm
 
       val (applied, _) = clauses.foldLeft((outer.asTerm.select(member): Term, 0)):
-        case ((term, idx), Left(poly)) => (term.appliedToTypes(poly.paramTypes.map(upperBound)), idx)
+        case ((term, idx), Left(poly)) => (term.appliedToTypes(poly.paramTypes.map(typeArgument)), idx)
         case ((term, idx), Right(_)) =>
           // as seen from `outer`: a type nested in `T` depends on the instance
           val method = term.tpe.widenTermRefByName match
@@ -389,8 +389,16 @@ object Done:
             case _ => wontHappen
           val arguments = method.paramTypes.zipWithIndex.map((tpe, i) => argument(tpe, idx + i))
           (term.appliedToArgs(arguments), idx + arguments.size)
-      applied.asExprOf[Out]
+      // an invariant result, such as `Set[A]`, is not a subtype of the one at the upper bound
+      if applied.tpe.widenTermRefByName <:< TypeRepr.of[Out] then applied.asExprOf[Out]
+      else '{ ${ applied.asExpr }.asInstanceOf[Out] }
     }
+
+    // an unbounded parameter is not instantiated with `Any`: `Array[Any]` would reject an array of primitives
+    def typeArgument(bounds: TypeRepr): TypeRepr = bounds match
+      case TypeBounds(low, high) if low =:= TypeRepr.of[Nothing] && high =:= TypeRepr.of[Any] =>
+        TypeRepr.of[Unknown.Type]
+      case _ => upperBound(bounds)
 
     def upperBound(bounds: TypeRepr): TypeRepr = bounds match
       case TypeBounds(_, hi) => hi
@@ -945,6 +953,10 @@ private def refusalToImplement(using quotes: Quotes)(tTpe: quotes.reflect.TypeRe
   Block(List(clsDef), instance).asExprOf[Target]
 }
 // $COVERAGE-ON$
+
+/** Stands for a type argument which is not known where the member is called. */
+private[made] object Unknown:
+  type Type
 
 @publicInBinary private[made] object InputElemImpl extends InputElem
 

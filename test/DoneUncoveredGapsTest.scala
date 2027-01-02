@@ -349,7 +349,7 @@ class DoneUncoveredGapsTest extends munit.FunSuite:
       "Tuple1(() => 1).materializeTo[Service]: Unit",
     )
 
-  test("bind works for an array of a primitive type".fail):
+  test("bind works for an array of a primitive type"):
     class Service:
       def first[A](a: Array[A]): A = a(0)
 
